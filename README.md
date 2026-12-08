@@ -1,3 +1,15 @@
+# Farscape Firmware
+
+MeshCore companion firmware with a built-in web interface, for the [Farscape](https://github.com/eastmesh/farscape) project. The goal is an ESP32-S3 companion that joins your home Wi-Fi (or opens its own setup network if it can't) and serves a stripped-back Farscape interface from the device itself.
+
+This repository started as a copy of [xJARiD/MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh) at commit `6023dce74f72f309c5828ae3ea0314b21269fcaf` (4 December 2026), which is itself based on [MeshCore](https://github.com/meshcore-dev/MeshCore). It is maintained separately and is not a GitHub fork of either; history before that point lives in those repositories. The MIT license and copyright notices in [license.txt](license.txt) are kept.
+
+The upstream GitHub Actions workflows are kept in `.github/upstream-workflows/` but are not active. Move one back to `.github/workflows/` to turn it on.
+
+The rest of this README is the upstream MeshCore-EastMesh README, unchanged for now.
+
+---
+
 # MeshCore-EastMesh
 
 MeshCore-EastMesh originates from the upstream MeshCore project:
