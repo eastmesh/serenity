@@ -68,6 +68,7 @@ int TDeckTouch::read(Point* points, int max) {
       if (n > 2) n = 2;
       uint8_t buf[16];
       if (n == 0 || readRegs(kRegPoints, buf, 8 * n)) {
+        _last_report = millis();
         _count = n;
         for (int i = 0; i < n; i++) {
           _points[i].x = (int16_t)(buf[8 * i + 1] | (buf[8 * i + 2] << 8));
@@ -75,8 +76,8 @@ int TDeckTouch::read(Point* points, int max) {
         }
       }
       writeReg(kRegStatus, 0);  // ready for the next report
-      _last_report = millis();
-    } else if (_count > 0 && millis() - _last_report > kStaleMs) {
+    }
+    if (_count > 0 && millis() - _last_report > kStaleMs) {
       _count = 0;  // it reports often while touched: no report means the finger lifted
     }
   }

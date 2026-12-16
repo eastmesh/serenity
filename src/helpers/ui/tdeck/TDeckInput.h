@@ -10,6 +10,7 @@
 #include <Wire.h>
 
 #include "Trackball.h"
+#include "InputDelay.h"
 
 #ifndef PIN_TRACKBALL_UP
   #define PIN_TRACKBALL_UP 3
@@ -86,6 +87,6 @@ private:
   unsigned long _click_changed = 0;
   trackball::Filter _ball;
   int _rows = 0;  // rows taken from the ball and not yet handed out
-  unsigned long _next_row_ms = 0;  // when the next of them may go
+  tdeck::InputDelay _row_delay;
   int _ball_speed = 1;
 };

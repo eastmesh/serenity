@@ -121,10 +121,10 @@ int TDeckInput::read() {
     return kHold;
   }
   pumpBall();
-  if (_rows != 0 && (long)(millis() - _next_row_ms) >= 0) {
+  if (!_row_delay.active(millis()) && _rows != 0) {
     const int dir = _rows > 0 ? 1 : -1;
     _rows -= dir;
-    _next_row_ms = millis() + (_rows * dir >= 3 ? kRowGapBusyMs : kRowGapMs);
+    _row_delay.start(millis(), _rows * dir >= 3 ? kRowGapBusyMs : kRowGapMs);
     return dir > 0 ? kDown : kUp;
   }
   const int tab = _ball.takeTab();

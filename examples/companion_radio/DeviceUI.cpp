@@ -12,6 +12,7 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <new>
+#include <helpers/ui/tdeck/InputDelay.h>
 #include <helpers/ui/tdeck/SerifFonts.h>
 #include <helpers/ui/tdeck/RadioPresets.h>
 #include <helpers/ui/tdeck/TextLayout.h>
@@ -407,7 +408,7 @@ struct UITask::State {
   bool dirty = true;
   unsigned long last_render = 0;
   unsigned long last_input = 0;
-  unsigned long ignore_until = 0;
+  tdeck::InputDelay wake_delay;
   unsigned long next_status = 0;
   unsigned long next_battery = 0;
   unsigned long contacts_built = 0;
@@ -3085,24 +3086,25 @@ void UITask::loop() {
   State& s = *_s;
   const unsigned long now_ms = millis();
 
+  s.wake_delay.active(now_ms);  // expire even when no input arrives
   // On the Timeline, rolling sideways slides through time; elsewhere it changes tab.
   s.input.setPanning(s.screen == kTimeline && !s.tl_menu && !s.tl_detail && !s.bb_write);
   for (int ev = s.input.read(); ev != TDeckInput::kNone; ev = s.input.read()) {
     if (!_display->backlightOn()) {
       s.wake();
-      s.ignore_until = millis() + kWakeIgnoreMs;
+      s.wake_delay.start(millis(), kWakeIgnoreMs);
       continue;
     }
     s.last_input = millis();
-    if ((long)(millis() - s.ignore_until) < 0) continue;
+    if (s.wake_delay.active(millis())) continue;
     s.handle(ev);
   }
   {
     const float px = s.input.takePan();
     if (px != 0 && !_display->backlightOn()) {
       s.wake();
-      s.ignore_until = millis() + kWakeIgnoreMs;
-    } else if (px != 0 && (long)(millis() - s.ignore_until) >= 0) {
+      s.wake_delay.start(millis(), kWakeIgnoreMs);
+    } else if (px != 0 && !s.wake_delay.active(millis())) {
       s.last_input = millis();
       s.panBy(px);
     }
@@ -3134,7 +3136,7 @@ void UITask::loop() {
       s.dirty = true;
     }
   }
-  if (s.dirty && _display->backlightOn() && (long)(millis() - s.last_render) >= (long)kFrameMs) {
+  if (s.dirty && _display->backlightOn() && millis() - s.last_render >= kFrameMs) {
     s.render();
   }
 }

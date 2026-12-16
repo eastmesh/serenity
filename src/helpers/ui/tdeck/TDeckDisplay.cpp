@@ -66,21 +66,26 @@ void TDeckDisplay::flush() {
   // Send each run of changed rows as one block: a clock ticking over or a toast sends a few rows, not the
   // whole screen, which is quicker and leaves the radio's shared bus free sooner.
   const size_t row_bytes = kWidth * sizeof(uint16_t);
-  int y = 0;
-  _panel.startWrite();
-  while (y < kHeight) {
-    if (_sent_valid && memcmp(frame + y * kWidth, _sent + y * kWidth, row_bytes) == 0) {
-      y++;
-      continue;
+  int first = -1;
+  bool writing = false;
+  for (int y = 0; y <= kHeight; ++y) {
+    const bool changed = y < kHeight &&
+        (!_sent_valid || memcmp(frame + y * kWidth, _sent + y * kWidth, row_bytes) != 0);
+    if (changed) {
+      if (first < 0) first = y;
+    } else if (first >= 0) {
+      if (!writing) {
+        _panel.startWrite();
+        writing = true;
+      }
+      const int h = y - first;
+      _panel.setAddrWindow(0, first, kWidth, h);
+      _panel.writePixels(const_cast<uint16_t*>(frame + first * kWidth), (uint32_t)kWidth * h);
+      memcpy(_sent + first * kWidth, frame + first * kWidth, row_bytes * h);
+      first = -1;
     }
-    const int y0 = y;
-    while (y < kHeight && (!_sent_valid || memcmp(frame + y * kWidth, _sent + y * kWidth, row_bytes) != 0)) y++;
-    const int h = y - y0;
-    _panel.setAddrWindow(0, y0, kWidth, h);
-    _panel.writePixels(const_cast<uint16_t*>(frame + y0 * kWidth), (uint32_t)kWidth * h);
-    memcpy(_sent + y0 * kWidth, frame + y0 * kWidth, row_bytes * h);
   }
-  _panel.endWrite();
+  if (writing) _panel.endWrite();
   _sent_valid = true;
 }
 

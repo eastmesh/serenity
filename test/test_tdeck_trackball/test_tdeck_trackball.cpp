@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <helpers/ui/tdeck/Trackball.h>
+#include <helpers/ui/tdeck/InputDelay.h>
 
 #include <algorithm>
 #include <cmath>
@@ -162,4 +163,21 @@ TEST(TdeckTrackball, PanNeverMovesTooFarInOneUpdate) {
   }
   EXPECT_GT(r.pan, 100);
   EXPECT_LE(most, trackball::Config().max_pan_px_s / 1000.0f + 0.01f);  // per millisecond update
+}
+
+TEST(InputDelay, LongIdleDoesNotBlockInput) {
+  tdeck::InputDelay delay;
+  EXPECT_FALSE(delay.active(0x80000000u));
+  delay.start(10, 300);
+  EXPECT_TRUE(delay.active(309));
+  EXPECT_FALSE(delay.active(310));
+  EXPECT_FALSE(delay.active(0x80001000u));
+  EXPECT_FALSE(delay.active(20));
+}
+
+TEST(InputDelay, DelayCanCrossMillisRollover) {
+  tdeck::InputDelay delay;
+  delay.start(UINT32_MAX - 9, 28);
+  EXPECT_TRUE(delay.active(17));
+  EXPECT_FALSE(delay.active(18));
 }
