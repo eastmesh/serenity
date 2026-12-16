@@ -119,7 +119,15 @@ MyMesh the_mesh(radio_driver, fast_rng, rtc_clock, tables, store);
 /* END GLOBAL OBJECTS */
 
 void halt() {
+#if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
+  // Keep the boot trace available if the radio failed before USB connected.
+  while (true) {
+    TDeckBoot::poll();
+    delay(100);
+  }
+#else
   while (1) ;
+#endif
 }
 
 /* WIFI RECONNECT TRACKERS */
@@ -217,8 +225,17 @@ void setup() {
   store.begin();
   the_mesh.begin();
 #elif defined(ESP32)
-  SPIFFS.begin(true);
+  #if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
+    TDeckBoot::mark("radio ready, SPIFFS mount");
+    const bool mounted = SPIFFS.begin(true);
+    TDeckBoot::mark(mounted ? "SPIFFS mounted, store init" : "ERROR: SPIFFS mount failed");
+  #else
+    SPIFFS.begin(true);
+  #endif
   store.begin();
+  #if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
+    TDeckBoot::mark("mesh and web init");
+  #endif
   the_mesh.begin();
 #else
   #error "need to define filesystem"
@@ -327,10 +344,16 @@ void setup() {
   interface_manager.addInterface(InterfaceType::HardwareSerial, &hardware_serial_interface);
 #endif
 
+#if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
+  TDeckBoot::mark("mesh ready, interfaces and GPS probe");
+#endif
   the_mesh.startInterface(interface_manager);
   sensors.begin();
 
 #if ENV_INCLUDE_GPS == 1
+  #if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
+    TDeckBoot::mark(sensors.isGPSDetected() ? "GPS detected" : "no GPS detected (optional)");
+  #endif
   the_mesh.applyGpsPrefs();
 #endif
 
@@ -386,6 +409,9 @@ void loop() {
   static bool farscape_net_started = false;
   if (!farscape_net_started && the_mesh.farscape.isNetworkUp()) {
     farscape_net_started = true;
+  #if defined(TDECK_DEVICE_UI)
+    TDeckBoot::mark("network up");
+  #endif
     wifi_interface.begin(TCP_PORT);   // MeshCore apps can still connect over Wi-Fi
   #ifdef HAS_ESP_MDNS
     startMdns();

@@ -5,11 +5,13 @@ uint32_t deviceOnline = 0x00;
 
 void TDeckBoard::begin() {
   
+  TDeckBoot::begin();
   ESP32Board::begin();
   
   // Enable peripheral power
   pinMode(PIN_PERF_POWERON, OUTPUT);
   digitalWrite(PIN_PERF_POWERON, HIGH);
+  TDeckBoot::mark("peripheral power enabled");
 
   // Configure user button
   pinMode(PIN_USER_BTN, INPUT);

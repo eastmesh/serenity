@@ -8,6 +8,7 @@
 #if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
 
 #include "MyMesh.h"
+#include <TDeckBoot.h>
 
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -3005,10 +3006,17 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   (void)build_date;
   _interfaceManager = serial;
   if (display != nullptr) _display = static_cast<TDeckDisplay*>(display);
-  if (_display == nullptr) return;
+  if (_display == nullptr) {
+    TDeckBoot::mark("ERROR: UI display unavailable");
+    return;
+  }
 
+  TDeckBoot::mark("UI allocation");
   void* mem = allocate(sizeof(State));
-  if (mem == nullptr) return;
+  if (mem == nullptr) {
+    TDeckBoot::mark("ERROR: UI state allocation failed");
+    return;
+  }
   State* s = new (mem) State();
   s->mesh = static_cast<MyMesh*>(mesh);
   s->display = _display;
@@ -3022,20 +3030,25 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   s->clips = static_cast<Clip*>(allocate(sizeof(Clip) * kMaxClips));
   if (s->convs == nullptr || s->contacts == nullptr || s->visible == nullptr || s->msg_idx == nullptr ||
       s->clips == nullptr) {
+    TDeckBoot::mark("ERROR: UI buffers allocation failed");
     Adafruit_GFX& g = _display->gfx();
     g.fillScreen(kBg);
     drawCentered(g, kBody, 120, "Not enough memory for the screen", kError);
     _display->flush();
     return;
   }
+  TDeckBoot::mark("keyboard and trackball init");
   s->input.begin(Wire);
+  TDeckBoot::mark("GT911 probe");
   s->touch.begin(Wire);
+  TDeckBoot::mark(s->touch.found() ? "GT911 detected" : "GT911 pending, will retry");
   s->loadCalibration();
   s->loadSettings();
   s->last_input = millis();
   s->battery_mv = _board->getBattMilliVolts();
   s->next_battery = millis() + 10000;
   _s = s;
+  TDeckBoot::mark("UI settings loaded");
 }
 
 void UITask::onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t txt_type, uint32_t sender_timestamp,
@@ -3137,7 +3150,13 @@ void UITask::loop() {
     }
   }
   if (s.dirty && _display->backlightOn() && millis() - s.last_render >= kFrameMs) {
+    static bool firstFrame = true;
+    if (firstFrame) TDeckBoot::mark("first UI render");
     s.render();
+    if (firstFrame) {
+      firstFrame = false;
+      TDeckBoot::mark("first UI frame sent");
+    }
   }
 }
 

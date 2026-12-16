@@ -1,4 +1,5 @@
 #include "TDeckInput.h"
+#include <TDeckBoot.h>
 
 namespace {
 
@@ -51,7 +52,7 @@ void TDeckInput::begin(TwoWire& wire) {
   // Older keyboards already send characters and ignore this command.
   wire.beginTransmission((uint8_t)TDECK_KEYBOARD_ADDR);
   wire.write((uint8_t)0x04);  // LILYGO_KB_MODE_KEY_CMD
-  wire.endTransmission();
+  TDeckBoot::mark(wire.endTransmission() == 0 ? "keyboard I2C ACK" : "keyboard no ACK yet");
   _ball = trackball::Filter(ballConfig(_ball_speed));
   const int pins[] = {PIN_TRACKBALL_UP, PIN_TRACKBALL_DOWN, PIN_TRACKBALL_LEFT, PIN_TRACKBALL_RIGHT};
   void (*handlers[])() = {onUp, onDown, onLeft, onRight};

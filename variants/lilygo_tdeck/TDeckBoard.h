@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TDeckBoot.h"
 #include <Wire.h>
 #include <Arduino.h>
 #include "helpers/ESP32Board.h"
@@ -11,6 +12,8 @@
 class TDeckBoard : public ESP32Board {
 public:
   void begin();
+  void onBootComplete() override { TDeckBoot::mark("setup complete"); }
+  void loop() override { TDeckBoot::poll(); }
 
   #ifdef P_LORA_TX_LED
     void onBeforeTransmit() override{

@@ -159,7 +159,14 @@ Use `LilyGo_TDeck_companion_radio_web` for both the original T-Deck and T-Deck P
 
 The original works without GPS or with a Grove UART NMEA receiver. The Plus uses that UART for its built-in GPS, so leave Grove free. At startup the firmware checks for GPS data and tries 38,400, 9,600 and 115,200 baud when data arrives. See [LilyGO’s hardware guide](https://github.com/Xinyuan-LilyGO/LilyGoLib/blob/master/docs/hardware/lilygo-t-deck.md).
 
-If the screen shows **SX1262 startup failed**, the radio failed both startup attempts. Connect USB, open the serial monitor at 115200 baud and reset the board. Include the number after `ERROR: radio init failed:` and the board model and band when reporting the problem.
+**Capturing a T-Deck boot log.** Connect a USB data cable and open the USB serial monitor at **115200 baud**. Press reset once with the trackball released. Reopen the port if it disconnects and wait at least 15 seconds. Copy the `[TDECK` lines, any `ERROR: radio init failed:` number and any reset or panic text. Include the board model, radio band and whether the backlight came on. Leave out keys, passwords and personal data.
+
+The timestamps are milliseconds since startup. Once the main loop runs, the firmware replays its checkpoints once when USB is connected and at least 10 seconds have elapsed. It also does this if both SX1262 startup attempts fail. A warm reset may preserve the previous boot’s last checkpoint. Power loss clears it.
+
+- `ST7789 init` or `ST7789 clear` as the last line helps narrow down a display startup stall.
+- `first UI frame sent` means the firmware finished sending the screen data. The panel cannot confirm that pixels were visible.
+- `no GPS detected (optional)` is normal on the original T-Deck without a GPS receiver.
+- If there are no `[TDECK` lines, check the USB port and cable and capture any ESP32 boot messages. A failure before the application starts cannot produce these checkpoints.
 
 The T-Deck build lets you chat on the T-Deck itself, with its touch screen, keyboard and trackball, without a phone or browser. It uses the same message history, contacts and channels as the web page, which works alongside it: a message sent from either shows up on both.
 

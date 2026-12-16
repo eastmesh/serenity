@@ -29,15 +29,19 @@ EnvironmentSensorManager sensors(gps);
 #endif
 
 bool radio_init() {
+  TDeckBoot::mark("loading frame sent, RTC init");
   fallback_clock.begin();
   rtc_clock.begin(Wire);
   Wire.begin(18, 8);
 
 #if defined(P_LORA_SCLK)
+  TDeckBoot::mark("SX1262 init");
   if (radio.std_init(&spi)) return true;
   // Allow a slow peripheral power-up one more attempt before setup halts.
+  TDeckBoot::mark("SX1262 retry in 500 ms");
   delay(500);
   if (radio.std_init(&spi)) return true;
+  TDeckBoot::mark("ERROR: SX1262 init failed");
   #ifdef TDECK_DEVICE_UI
     display.startFrame();
     display.setTextSize(2);

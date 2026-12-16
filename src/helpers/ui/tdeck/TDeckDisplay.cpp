@@ -1,4 +1,5 @@
 #include "TDeckDisplay.h"
+#include <TDeckBoot.h>
 
 #include <esp_heap_caps.h>
 
@@ -36,18 +37,24 @@ bool TDeckDisplay::begin() {
   pinMode(P_LORA_NSS, OUTPUT);
   digitalWrite(P_LORA_NSS, HIGH);
 #endif
+  TDeckBoot::mark("display SPI init");
   _spi.begin(PIN_TFT_SCL, PIN_TFT_MISO, PIN_TFT_SDA, PIN_TFT_CS);
+  TDeckBoot::mark("ST7789 init");
   _panel.init(kHeight, kWidth);  // the panel is 240x320 upright; rotated to landscape below
   _panel.setRotation(DISPLAY_ROTATION);
   _panel.setSPISpeed(40000000);
+  TDeckBoot::mark("ST7789 clear");
   _panel.fillScreen(0x0000);
   if (_frame.allocate()) {
     _sent = static_cast<uint16_t*>(heap_caps_malloc((size_t)kWidth * kHeight * sizeof(uint16_t),
                                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   }
+  TDeckBoot::mark(!_frame.ready() ? "no frame buffer, drawing directly" :
+                  !_sent ? "one frame buffer, full redraws" : "both frame buffers allocated");
   _sent_valid = false;
   _isOn = true;
   setBacklight(true);
+  TDeckBoot::mark("backlight enabled, loading frame");
   return true;
 }
 
