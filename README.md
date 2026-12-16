@@ -64,6 +64,8 @@ The [full list](./docs/companion-web.md#supported-boards) gives each board's bui
 
 ## Get the firmware
 
+For v0.6.4 and older firmware, see the [original Serenity releases](https://github.com/eastmesh/serenity-archive/releases).
+
 Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). Version tags such as `v0.5.0` also build every target and publish a GitHub release with individual OTA `.bin` files, merged full-flash images, and `SHA256SUMS`. Each file is named after its build: `serenity-<build>.bin` for updating from the page and `serenity-<build>-merged.bin` for a full flash. For an existing release, download the matching `.bin` from GitHub Releases. To build from source instead:
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
@@ -106,6 +108,6 @@ The web page has a password but is meant for your own network. It uses plain HTT
 
 ## Credits and license
 
-Started as a copy of [xJARiD/MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh) at commit `6023dce74f72f309c5828ae3ea0314b21269fcaf` (4 December 2026), which is based on [MeshCore](https://github.com/meshcore-dev/MeshCore) by Scott Powell / Ripple Radios and the MeshCore contributors. This repository is maintained separately and is not a GitHub fork of either; their history stays in their repositories. ExpressLRS board support came to MeshCore-EastMesh from [f3sty/MeshCore](https://github.com/f3sty/MeshCore).
+Serenity is a fork of [xJARiD/MeshCore-EastMesh](https://github.com/xJARiD/MeshCore-EastMesh) at commit `6023dce74f72f309c5828ae3ea0314b21269fcaf` (4 December 2026), which is based on [MeshCore](https://github.com/meshcore-dev/MeshCore) by Scott Powell / Ripple Radios and the MeshCore contributors. ExpressLRS board support came to MeshCore-EastMesh from [f3sty/MeshCore](https://github.com/f3sty/MeshCore).
 
 MIT licensed. The license and copyright notices are in [license.txt](./license.txt).

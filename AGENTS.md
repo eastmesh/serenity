@@ -80,13 +80,13 @@ grep -ho '^\[env:[^]]*' variants/*/platformio.ini | cut -c6-
 
 ## Releases
 
-There is no release flow. Don't add release tags unless asked.
+Don't add release tags unless asked.
 
 CI: `.github/workflows/build.yml` runs on pushes to `main`, merged pull requests, `v*` tags and by hand. It checks the page header is up to date, runs the native tests, then builds every `*_companion_radio_web` env (taken from `variants/*/platformio.ini`, so new boards are picked up) and keeps each one's `firmware.bin` and merged image as a run artifact. A tag also publishes them as a GitHub release with `SHA256SUMS`; `tests/test_release_workflow.py` checks the workflow.
 
 ## Pulling in Upstream Changes
 
-This repository has no shared git history with MeshCore-EastMesh or MeshCore: it started as a copy of `xJARiD/MeshCore-EastMesh` at `6023dce74f72f309c5828ae3ea0314b21269fcaf`, which tracks MeshCore. When asked to bring in upstream fixes:
+This repository forks `xJARiD/MeshCore-EastMesh` at `6023dce74f72f309c5828ae3ea0314b21269fcaf`, which tracks MeshCore. When asked to bring in upstream fixes:
 
 - compare upstream from that commit (or the last one brought in) to the commit wanted, and apply the parts that touch code still here, on a branch
 - resolve conflicts so the web companion keeps working
