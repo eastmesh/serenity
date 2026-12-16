@@ -1,7 +1,7 @@
 #pragma once
 
 // Farscape web companion: joins the home Wi-Fi (or opens a setup network), serves a
-// small chat interface over HTTPS, and keeps a message history for it.
+// small chat interface over HTTP, and keeps a message history for it.
 //
 // Threading: the web server runs on its own task. Every request that touches the mesh
 // is handed to the main loop through a one-slot mailbox and answered from there, so
@@ -9,6 +9,7 @@
 
 #if defined(FARSCAPE_WEB)
 
+#include <atomic>
 #include <Arduino.h>
 #include <helpers/NetworkService.h>
 #include <helpers/web/WebService.h>
@@ -182,12 +183,13 @@ private:
   int _tz_minutes;
   unsigned long _last_clock_check;
   uint32_t _last_deadline_check;
+  bool _has_pending = false;
 
   SemaphoreHandle_t _job_mutex;
   SemaphoreHandle_t _job_done;
   SemaphoreHandle_t _submit_mutex;
-  Job* volatile _job;
-  volatile bool _mqtt_page = false;
+  std::atomic<Job*> _job;
+  std::atomic<bool> _mqtt_page{false};
 };
 
 #endif

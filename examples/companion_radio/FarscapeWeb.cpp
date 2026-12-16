@@ -1,6 +1,7 @@
 #if defined(FARSCAPE_WEB)
 
 #include "FarscapeWeb.h"
+#include "HistoryWindow.h"
 #include "MyMesh.h"
 
 #include <esp_heap_caps.h>
@@ -42,9 +43,10 @@ bool parseTimeZone(const char* s, int& minutes) {
   char* end;
   long h = strtol(s, &end, 10);
   long m = 0;
+  if (h > 14) return false;
   if (*end == ':') {
     const char* ms = end + 1;
-    if (strlen(ms) != 2) return false;
+    if (strlen(ms) != 2 || ms[0] < '0' || ms[0] > '9' || ms[1] < '0' || ms[1] > '9') return false;
     m = strtol(ms, &end, 10);
   }
   if (*end != 0 || m < 0 || m >= 60 || m % 15 != 0) return false;
@@ -126,17 +128,10 @@ void FarscapeWeb::loop() {
 
   // Unconfirmed direct messages stop waiting once their deadline passes.
   const uint32_t now_ms = millis();
-  if (now_ms - _last_deadline_check < 500) {
-    syncClockFromNetwork();
-    return;
-  }
-  _last_deadline_check = now_ms;
-  for (int i = 0; i < _count; i++) {
-    FarscapeMsg* m = &_history[(_head + i) % _capacity];
-    if (m->status == FarscapeMsg::PENDING && (int32_t)(now_ms - m->deadline_ms) >= 0) {
-      m->status = FarscapeMsg::UNCONFIRMED;
-      touch(m);
-    }
+  if (_has_pending && now_ms - _last_deadline_check >= 500) {
+    _last_deadline_check = now_ms;
+    _has_pending = history::expirePending(_history, _head, _count, _capacity, now_ms,
+                                          [this](FarscapeMsg* m) { touch(m); });
   }
 
   syncClockFromNetwork();
@@ -247,13 +242,15 @@ void FarscapeWeb::recordOutgoingDirect(const uint8_t* peer, const char* name, ui
   m->kind = FarscapeMsg::DIRECT;
   m->out = 1;
   m->ts = ts;
-  m->ack = ack;
+  m->ack = failed ? 0 : ack;
+  m->status = FarscapeMsg::NONE;  // a retry may have no ACK to wait for
   memcpy(m->peer, peer, PUB_KEY_SIZE);
   StrHelper::strncpy(m->name, name != nullptr ? name : "", sizeof(m->name));
   StrHelper::strncpy(m->text, text, sizeof(m->text));
   if (failed) {
     m->status = FarscapeMsg::FAILED;
   } else if (ack != 0) {
+    _has_pending = true;
     m->status = FarscapeMsg::PENDING;
     m->deadline_ms = millis() + timeout_ms;
   }
@@ -403,7 +400,7 @@ void FarscapeWeb::saveHistory() {
   if (!f) return;
   for (int i = 0; i < _count; i++) {
     const FarscapeMsg* m = &_history[(_head + i) % _capacity];
-    if (m->rev <= _saved_rev) continue;
+    if (m->rev <= _saved_rev || !history::inFlashWindow(m->seq, _seq, _saved_slots)) continue;
     const size_t at = sizeof(HistoryHeader) + (size_t)(m->seq % _saved_slots) * sizeof(FarscapeMsg);
     if (!f.seek(at) || f.write(reinterpret_cast<const uint8_t*>(m), sizeof(*m)) != sizeof(*m)) {
       f.close();
@@ -670,11 +667,11 @@ void FarscapeWeb::runPendingJob() {
     }
     job->done = true;
     _job = nullptr;
-  }
-  xSemaphoreGive(_job_mutex);
-  if (job != nullptr) {
+    // Publish completion before a timed-out submitter can release the mailbox
+    // to another request. Otherwise this signal can wake the next submitter.
     xSemaphoreGive(_job_done);
   }
+  xSemaphoreGive(_job_mutex);
 }
 
 void FarscapeWeb::runWebCommand(const char* command, char* reply, size_t reply_size) {
