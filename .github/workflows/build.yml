@@ -1,5 +1,5 @@
 # Build and publish a complete Serenity firmware release from a version tag.
-# Create/push a tag such as v0.7.3-1.19.0 to build each configured board and publish
+# Create/push a tag such as v0.8.0-1.19.0 to build each configured board and publish
 # its OTA image (serenity-<build>.bin), full-flash image
 # (serenity-<build>-merged.bin) and SHA256SUMS on the GitHub release.
 name: Build firmware
