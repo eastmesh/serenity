@@ -61,3 +61,27 @@ class WebRadioTests(unittest.TestCase):
         after = self.api("state")
         self.assertEqual(after["radio"], before["radio"])
         self.assertEqual(after["cfg"], before["cfg"])
+
+    def test_ota_upload(self):
+        import hashlib
+
+        state = self.api("state")
+        image = b"\xe9" + bytes(4096)
+        digest = hashlib.sha256(image).hexdigest()
+
+        def upload(build, sha):
+            headers = {"X-Auth-Token": self.token}
+            if build:
+                headers["X-Firmware-Build"] = build
+            if sha:
+                headers["X-Firmware-SHA256"] = sha
+            request = Request(self.base + "/api/firmware-update", image, headers)
+            with urlopen(request, timeout=5) as response:
+                return response.read()
+
+        self.assertEqual(upload(state["build"], digest), b"OK")
+        self.assertEqual(upload(None, None), b"OK")
+        for build, sha in (("wrong", digest), (None, digest), (state["build"], "0" * 64), (state["build"], None)):
+            with self.assertRaises(HTTPError) as error:
+                upload(build, sha)
+            self.assertEqual(error.exception.code, 400)

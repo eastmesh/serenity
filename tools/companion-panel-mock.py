@@ -25,6 +25,8 @@ from urllib.parse import parse_qs, urlparse
 from release_version import versions
 
 SERENITY, MESHCORE = versions()
+BUILD = "heltec_v4_companion_radio_web"
+OTA_SIZE = 6553600
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES = ROOT / "src/helpers/web/companion"
 MAX_TEXT_LEN = 160
@@ -644,6 +646,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/farscape":
             return self.api(True, parse_qs(url.query), body)
         if url.path == "/api/firmware-update":
+            build = self.headers.get("X-Firmware-Build")
+            digest = self.headers.get("X-Firmware-SHA256")
+            if (build or digest) and (build != BUILD or digest != hashlib.sha256(body).hexdigest()):
+                return self.send(400, b"Wrong board or checksum", "text/plain")
+            if not 0 < len(body) <= OTA_SIZE or body[0] != 0xe9:
+                return self.send(400, b"Invalid firmware", "text/plain")
             return self.send(200, b"OK", "text/plain")
         self.send(404, b"Not found", "text/plain")
 
@@ -749,6 +757,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {
                     "boot": dev["boot"], "rev": dev["rev"], "cfg": dev["cfg"], "name": dev["name"], "key": dev["key"],
                     "time": int(time.time()), "version": f"v{MESHCORE}-mock",
+                    "build": BUILD, "otaSize": OTA_SIZE,
                     "serenityVersion": SERENITY, "radio": dev["radio"],
                     "wifi": {"ssid": dev["ssid"], "connected": connected, "ip": "192.168.1.50" if connected else "",
                              "setupNetwork": setup_network_up(),

@@ -6,6 +6,7 @@
 #include "MyMesh.h"
 
 #include <WiFi.h>
+#include <esp_ota_ops.h>
 #include <helpers/ui/tdeck/RadioPresets.h>
 #include <helpers/TxtDataHelpers.h>
 
@@ -350,6 +351,9 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("time"); j.u32(getRTCClock()->getCurrentTime());
     j.raw(","); j.key("version"); j.str(FIRMWARE_VERSION);
     j.raw(","); j.key("serenityVersion"); j.str(SERENITY_VERSION);
+    const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
+    j.raw(","); j.key("build"); j.str(SERENITY_BUILD);
+    j.raw(","); j.key("otaSize"); j.u32(slot ? slot->size : 0);
     j.raw(","); j.key("radio"); j.raw("{");
     j.key("freq"); j.f(_prefs.freq, 3);
     j.raw(","); j.key("bw"); j.f(_prefs.bw, 3);

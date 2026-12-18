@@ -71,6 +71,7 @@ jobs:
           uv sync
           uv run pio run -e "${{ matrix.env }}"
           uv run pio run -e "${{ matrix.env }}" -t mergebin
+          python3 tools/check-ota.py "${{ matrix.env }}"
       - name: Collect firmware
         run: |
           mkdir -p out
@@ -90,6 +91,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -134,3 +138,12 @@ jobs:
           files: |
             release-assets/*.bin
             release-assets/SHA256SUMS
+      - name: Publish browser-readable OTA files on GitHub
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$latest" == "$GITHUB_REF_NAME" ]]; then
+            bash tools/publish-ota.sh ../release-assets "$GITHUB_REF_NAME"
+          fi

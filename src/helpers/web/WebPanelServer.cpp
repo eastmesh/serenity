@@ -12,6 +12,8 @@
 #include <string.h>
 #include <strings.h>
 #include <Update.h>
+#include <SHA256.h>
+#include <Utils.h>
 
 #include "CaptivePortal.h"
 #include "EastMeshFavicon.h"
@@ -569,16 +571,32 @@ esp_err_t WebPanelServer::handleFirmwareUpdate(httpd_req_t* req) {
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing firmware body");
   }
 
+  // Browser-assisted updates carry the exact PlatformIO target and GitHub digest.
+  // File uploads from older pages can still omit both headers.
+  char expected[65] = {};
+  const bool verified = httpd_req_get_hdr_value_len(req, "X-Firmware-SHA256") ||
+                        httpd_req_get_hdr_value_len(req, "X-Firmware-Build");
+  if (verified) {
+    char build[sizeof(SERENITY_BUILD)];
+    if (httpd_req_get_hdr_value_str(req, "X-Firmware-Build", build, sizeof(build)) != ESP_OK ||
+        strcmp(build, SERENITY_BUILD) != 0 ||
+        httpd_req_get_hdr_value_str(req, "X-Firmware-SHA256", expected, sizeof(expected)) != ESP_OK ||
+        strlen(expected) != 64 || strspn(expected, "0123456789abcdef") != 64) {
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Wrong board or missing firmware checksum");
+    }
+  }
+  SHA256 sha;
+  if (!Update.begin(req->content_len, U_FLASH)) {
+    Update.printError(Serial);
+    return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Firmware update could not begin");
+  }
+
   char md5[33] = {0};
   if (httpd_req_get_hdr_value_str(req, "X-Firmware-MD5", md5, sizeof(md5)) == ESP_OK && md5[0] != 0) {
     if (!Update.setMD5(md5)) {
+      Update.abort();
       return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid firmware MD5");
     }
-  }
-
-  if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
-    Update.printError(Serial);
-    return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Firmware update could not begin");
   }
 
   uint8_t* chunk = reinterpret_cast<uint8_t*>(allocScratchBuffer(kWebFirmwareChunkSize));
@@ -598,6 +616,7 @@ esp_err_t WebPanelServer::handleFirmwareUpdate(httpd_req_t* req) {
       ok = false;
       break;
     }
+    if (verified) sha.update(chunk, read);
     if (Update.write(chunk, read) != static_cast<size_t>(read)) {
       Update.printError(Serial);
       ok = false;
@@ -611,7 +630,17 @@ esp_err_t WebPanelServer::handleFirmwareUpdate(httpd_req_t* req) {
     Update.abort();
     return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Firmware upload failed");
   }
-  if (!Update.end(true)) {
+  if (verified) {
+    uint8_t digest[32];
+    char hex[65];
+    sha.finalize(digest, sizeof(digest));
+    mesh::Utils::toHex(hex, digest, sizeof(digest));
+    if (strcasecmp(hex, expected) != 0) {
+      Update.abort();
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Firmware checksum mismatch");
+    }
+  }
+  if (!Update.end()) {
     Update.printError(Serial);
     return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Firmware update failed");
   }

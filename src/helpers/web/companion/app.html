@@ -185,7 +185,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       <button id="tabChats" aria-pressed="true" title="Chats">💬<span class="label"> Chats</span></button>
       <button id="tabTimeline" aria-pressed="false" title="Timeline">🎞️<span class="label"> Timeline</span></button>
       <button id="tabContacts" aria-pressed="false" title="Contacts">👥<span class="label"> Contacts</span></button>
-      <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span></button>
+      <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span><span id="fwBadge" hidden title="Update available" style="color:var(--accent)"> ●</span></button>
     </nav>
   </header>
   <div class="movedbar" id="movedbar" role="status"><span class="text" id="movedText"></span><button id="movedCopy">Copy address</button><button id="movedClose" aria-label="Hide">✕</button></div>
@@ -325,9 +325,14 @@ nav button[aria-pressed=true]{background:var(--active)}
       <section>
         <h3>Firmware</h3>
         <p class="note" id="fwInfo"></p>
-        <div class="row" style="margin-top:8px"><input type="file" id="fwFile" accept=".bin"><button id="fwUpload">Install</button></div>
+        <div class="row"><label class="check"><input type="checkbox" id="fwAuto" checked> Check GitHub for updates when opening this page</label></div>
+        <p class="note" id="fwStatus" role="status"></p>
+        <div class="row"><button id="fwCheck" disabled>Check for updates</button><a id="fwNotes" hidden target="_blank" rel="noopener noreferrer">Release notes</a></div>
+        <button class="primary" id="fwInstall" hidden>Download and install</button>
+        <h4>Manual upload</h4>
+        <div class="row" style="margin-top:8px"><input type="file" id="fwFile" accept=".bin"><button id="fwUpload" disabled>Install</button></div>
         <p class="note">Use the <b>firmware.bin</b> for this board (not the merged file). The device restarts when it's done.</p>
-        <div class="out-line" id="fwOut"></div>
+        <div class="out-line" id="fwOut" role="status"></div>
       </section>
       <section id="mqttSection" class="hidden">
         <h3>MQTT bridge</h3>
@@ -534,7 +539,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   function loadState() {
     return apiJson("state").then(function (s) {
       online = true;
+      var firstState = !state;
       state = s;
+      if (firstState) initFirmware();
       $("node").textContent = s.name;
       $("savePwd").textContent = s.passwordRequired ? "Change password" : "Set password";
       $("removePwd").hidden = $("signOut").hidden = !s.passwordRequired;
@@ -1462,7 +1469,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     renderOwnNetwork(w);
     renderTimeZone();
     renderAutoAdd();
-    $("fwInfo").textContent = "Serenity " + state.serenityVersion + " · MeshCore " + state.version + ". Message history on the device: " + state.historySize + " messages.";
+    $("fwInfo").textContent = "Serenity " + state.serenityVersion + " · MeshCore " + state.version + " · " + state.build.replace(/_companion_radio_web$/, "") + ". Message history on the device: " + state.historySize + " messages.";
     renderMqtt();
   }
   // The device's own network, kept on with a WPA/WPA2 password so old devices can join it too.
@@ -1694,18 +1701,163 @@ nav button[aria-pressed=true]{background:var(--active)}
       renderMqtt();
     });
   });
-  $("fwUpload").addEventListener("click", function () {
-    var f = $("fwFile").files[0];
-    if (!f) { $("fwOut").textContent = "Choose a firmware.bin file first."; return; }
-    if (!confirm("Install " + f.name + "? Don't power off the device while it installs.")) return;
+  // GitHub Release redirects do not permit cross-origin reads. CI publishes the same
+  // OTA bytes on the ota branch. Only the release API supplies the expected digest.
+  var fwCandidate = null, fwBusy = false, fwChecking = false;
+  var fwApi = "https://api.github.com/repos/eastmesh/serenity/releases/latest";
+  var fwRaw = "https://raw.githubusercontent.com/eastmesh/serenity/ota/";
+  var fwLast = "serenity-checked-", fwOpt = "serenity-auto-check";
+  function fwButtons() {
+    $("fwCheck").disabled = fwChecking || fwBusy || !state;
+    $("fwInstall").disabled = fwChecking || fwBusy || !fwCandidate;
+    $("fwUpload").disabled = $("fwFile").disabled = fwBusy || !state || !state.otaSize;
+  }
+  function newer(tag, installed) {
+    var parts = tag.split("."), current = installed.split(".");
+    for (var i = 0; i < 3; i++) {
+      if (+parts[i] !== +current[i]) return +parts[i] > +current[i];
+    }
+    return false;
+  }
+  async function github(url, integrity) {
+    // Never use api() for external requests. It attaches the device token.
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, integrity ? 120000 : 15000);
+    try {
+      var opts = { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: ctrl.signal };
+      if (integrity) opts.integrity = integrity;
+      var response = await fetch(url, opts);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return integrity ? await response.arrayBuffer() : await response.json();
+    } finally { clearTimeout(timer); }
+  }
+  async function checkFirmware() {
+    if (!state || !state.otaSize || fwChecking || fwBusy) return;
+    fwChecking = true;
+    fwCandidate = null;
+    fwButtons();
+    $("fwInstall").hidden = $("fwNotes").hidden = $("fwBadge").hidden = true;
+    var out = $("fwStatus");
+    out.textContent = "Checking GitHub…";
+    try {
+      var release = await github(fwApi);
+      var tag = release.tag_name;
+      var match = /^v(\d+\.\d+\.\d+)(?:-(\d+\.\d+\.\d+))?$/.exec(tag);
+      if (!match || release.draft || release.prerelease) throw new Error("Unexpected release");
+      if (!newer(match[1], state.serenityVersion)) {
+        out.textContent = "No newer release. Latest on GitHub is " + tag + ".";
+        try { localStorage.setItem(fwLast + state.build + state.serenityVersion, Date.now()); } catch (e) {}
+        return;
+      }
+      var name = "serenity-" + state.build + ".bin";
+      var asset = release.assets.find(function (a) { return a.name === name; });
+      if (!/^[A-Za-z0-9_-]+_companion_radio_web$/.test(state.build) || !asset ||
+          !/^sha256:[0-9a-f]{64}$/.test(asset.digest) || !Number.isSafeInteger(asset.size) || asset.size < 100000) {
+        out.textContent = "No verified OTA file for this board in " + tag + ".";
+        return;
+      }
+      if (!(asset.size <= state.otaSize)) {
+        out.textContent = "The update exceeds this board’s OTA space. Nothing was installed.";
+        return;
+      }
+      fwCandidate = { tag: tag, name: name, size: asset.size, hash: asset.digest.slice(7), build: state.build };
+      out.textContent = "Available " + tag + " · " + Math.ceil(asset.size / 1024) + " KiB";
+      $("fwNotes").href = "https://github.com/eastmesh/serenity/releases/tag/" + tag;
+      $("fwInstall").hidden = $("fwNotes").hidden = $("fwBadge").hidden = false;
+    } catch (e) {
+      out.textContent = "Couldn’t check GitHub. Check internet access or try again later.";
+    } finally { fwChecking = false; fwButtons(); }
+  }
+  try { $("fwAuto").checked = localStorage.getItem(fwOpt) !== "off"; } catch (e) {}
+  $("fwAuto").onchange = function () {
+    try { localStorage.setItem(fwOpt, this.checked ? "on" : "off"); } catch (e) {}
+    if (this.checked) checkFirmware();
+  };
+  function initFirmware() {
+    fwButtons();
+    if (!state.otaSize) {
+      $("fwCheck").disabled = $("fwAuto").disabled = true;
+      $("fwStatus").textContent = "This device has no OTA partition. Install a full image over USB.";
+      return;
+    }
+    if (!$("fwAuto").checked) return;
+    try {
+      var age = Date.now() - Number(localStorage.getItem(fwLast + state.build + state.serenityVersion));
+      if (age >= 0 && age < 86400000) return;
+    } catch (e) {}
+    checkFirmware();
+  }
+  $("fwCheck").onclick = checkFirmware;
+  function fwError(message) {
+    $("fwOut").textContent = message;
+    fwBusy = false;
+    fwButtons();
+  }
+  $("fwInstall").onclick = async function () {
+    var update = fwCandidate;
+    if (!update || fwBusy || update.build !== state.build ||
+        !confirm("Install Serenity " + update.tag + " for " + update.build + "? Keep the device powered until it restarts.")) return;
+    fwBusy = true;
+    fwButtons();
+    $("fwOut").textContent = "Downloading and verifying…";
+    try {
+      // Fetch integrity also works on plain HTTP device pages without crypto.subtle.
+      if (!("integrity" in Request.prototype)) return fwError("This browser cannot verify downloads. Use manual upload.");
+      var digest = btoa(update.hash.match(/../g).map(function (h) { return String.fromCharCode(parseInt(h, 16)); }).join(""));
+      var data = await github(fwRaw + update.name + "?sha256=" + update.hash, "sha256-" + digest);
+      if (data.byteLength !== update.size || new Uint8Array(data)[0] !== 0xe9) return fwError("Invalid firmware image. Nothing uploaded.");
+      uploadFirmware(data, update);
+    } catch (e) { fwError("Download or verification failed. Nothing uploaded. Try again later or use manual upload."); }
+  };
+  function reconnectFirmware() {
+    $("fwOut").textContent = "Installed. Waiting for the device to restart…";
+    var deadline = Date.now() + 90000;
+    function retry() {
+      if (Date.now() > deadline) return fwError("The device hasn’t returned yet. Reopen its page when it’s back online.");
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/");
+      xhr.timeout = 4000;
+      xhr.onloadend = function () {
+        if (xhr.status === 200) signOut();
+        else setTimeout(retry, 2500);
+      };
+      xhr.send();
+    }
+    setTimeout(retry, 6000);
+  }
+  function uploadFirmware(file, update) {
     var xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/firmware-update");
+    xhr.timeout = 180000;
     xhr.setRequestHeader("X-Auth-Token", token);
-    xhr.upload.onprogress = function (e) { if (e.lengthComputable) $("fwOut").textContent = "Uploading… " + Math.round(100 * e.loaded / e.total) + "%"; };
-    xhr.onload = function () { $("fwOut").textContent = xhr.status === 200 ? "Installed. The device is restarting." : "Failed: " + xhr.responseText; };
-    xhr.onerror = function () { $("fwOut").textContent = "Upload failed. Check the connection and try again."; };
-    xhr.send(f);
-  });
+    if (update) {
+      xhr.setRequestHeader("X-Firmware-Build", update.build);
+      xhr.setRequestHeader("X-Firmware-SHA256", update.hash);
+    }
+    $("fwOut").textContent = "Uploading…";
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) $("fwOut").textContent = "Uploading… " + Math.round(100 * e.loaded / e.total) + "%";
+    };
+    xhr.onload = function () {
+      if (xhr.status === 200 && xhr.responseText === "OK") reconnectFirmware();
+      else fwError("Upload failed. " + xhr.responseText);
+    };
+    xhr.onerror = xhr.ontimeout = function () { fwError("Connection lost. Check the installed version before retrying."); };
+    xhr.send(file);
+  }
+  $("fwUpload").onclick = function () {
+    if (fwBusy || !state) return;
+    var f = $("fwFile").files[0];
+    if (!f) return fwError("Choose a firmware.bin file first.");
+    if (!/\.bin$/i.test(f.name) || /merged/i.test(f.name) || !f.size || (state && f.size > state.otaSize))
+      return fwError("Choose a non-merged OTA image that fits the board.");
+    if (/^serenity-.*_companion_radio_web\.bin$/i.test(f.name) && f.name !== "serenity-" + state.build + ".bin")
+      return fwError("That release file is for another board.");
+    if (!confirm("Install " + f.name + "? Keep the device powered until it restarts.")) return;
+    fwBusy = true;
+    fwButtons();
+    uploadFirmware(f, null);
+  };
 
   // ---------- timeline: one row per conversation, messages placed at the time they were sent
   var MIN_SPAN = 60, MAX_SPAN = 86400, LIVE_AT = 0.85;

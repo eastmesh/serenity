@@ -78,7 +78,7 @@ GitHub Actions builds firmware only when a release tag matching `v*` is pushed. 
 
    Use your board's build in place of `heltec_v4_companion_radio_web`, and add `--upload-port <port>` if more than one serial device is connected.
 
-The first build downloads the ESP32 toolchain, which takes a few minutes. Once the device runs this firmware, later updates can be installed from **Settings → Firmware** in the page, using `.pio/build/<build>/firmware.bin`.
+The first build downloads the ESP32 toolchain, which takes a few minutes. For later updates, open **Settings → Firmware**. Choose **Check for updates** and **Download and install** to get the matching stable release from GitHub. Manual uploads still work. See [Updating from GitHub](./docs/companion-web.md#updating-from-github) for checksum checks, browser requirements and the one-time Meshimi migration.
 
 See [Build and Flash](./docs/local-builds.md) for more commands.
 

@@ -2,6 +2,12 @@
 
 GitHub Actions builds firmware only when a release tag matching `v*` is pushed. Run `python3 tools/release_version.py` to print the expected tag from the Serenity and MeshCore versions in `examples/companion_radio/MyMesh.h`. CI rejects a mismatch. Pushing the matching tag, for example `v0.7.3-1.19.0`, builds every target and publishes a GitHub release with individual OTA `.bin` files, merged full-flash `.bin` files, and `SHA256SUMS`. The artifacts and release files are named after the build: `serenity-<build>.bin` is the image for updating from the page, and `serenity-<build>-merged.bin` is the full-flash image to write at `0x0`. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
 
+Each release build checks the compiled board identifier and both OTA slots with `python3 tools/check-ota.py <build>`. The release job publishes the usual binaries and checksums. For the latest stable release it then runs `tools/publish-ota.sh` from the checkout. This creates or fast-forwards the generated `ota` branch with the unmerged images and a `.serenity-ota` marker containing the tag. Reserve this branch for the workflow and permit pushes from GitHub Actions. It keeps Git history of published images.
+
+Watch the Station G3 ESP32 target when adding features. Its existing OTA slots are 1,310,720 bytes each. The local 0.7.3 build used 1,308,864 bytes, leaving only 1,856 bytes. Check the actual binary size on each release. Enlarging slots in a new partition table does not change the partition table of devices already in use.
+
+The browser gets the tag, exact filename, byte count and digest from the GitHub Releases API. GitHub’s release asset redirect lacks the cross-origin headers required by browser pages, so downloads use `raw.githubusercontent.com/eastmesh/serenity/ota/`. A missing or stale file fails verification. If publication fails, check the branch permissions and rerun the failed release job. Never substitute an unverified download.
+
 ## Setup
 
 From the repository folder:

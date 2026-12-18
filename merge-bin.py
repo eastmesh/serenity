@@ -6,6 +6,9 @@ import os
 
 Import("env", "projenv")
 
+# Use the release filename's exact board variant, including display and memory suffixes.
+projenv.Append(CPPDEFINES=[("SERENITY_BUILD", '\\"' + env["PIOENV"] + '\\"')])
+
 board_config = env.BoardConfig()
 firmware_bin = "${BUILD_DIR}/${PROGNAME}.bin"
 merged_bin = os.environ.get("MERGED_BIN_PATH", "${BUILD_DIR}/${PROGNAME}-merged.bin")

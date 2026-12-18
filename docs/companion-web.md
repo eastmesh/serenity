@@ -21,7 +21,19 @@ uv run pio run -e heltec_v4_companion_radio_web -t upload
 
 Use your board's build from [Supported boards](#supported-boards) in place of `heltec_v4_companion_radio_web`, and add `--upload-port <port>` if more than one serial device is connected. The first build downloads the ESP32 toolchain, which takes a few minutes. See [Build and Flash](./local-builds.md) for more.
 
-Once the device runs this firmware, install later builds from **Settings → Firmware** with `.pio/build/<build>/firmware.bin`.
+### Updating from GitHub
+
+Open **Settings → Firmware** and press **Check for updates**. The browser needs access to both GitHub and your node. On the setup network, join the radio to your home Wi-Fi first if your browser has no internet connection. The node itself only needs to be reachable from the browser.
+
+1. Review the available version, file size and **Release notes**. The Settings tab shows a dot when an update is available.
+2. Press **Download and install** and confirm. Keep the page open and the node powered. The browser downloads the exact board variant from the Serenity repository on GitHub and checks its SHA-256 against the latest stable GitHub Release. The device checks it again before activating the image.
+3. The page reconnects after reboot. Sign in again if prompted and check the installed versions. If the connection drops during upload, check the running version before retrying.
+
+Checks run when opening the companion. After a check finds no newer release, this browser skips automatic checks for 24 hours. You can turn off automatic checks here or check manually at any time. GitHub sees the browser’s IP address during checks and the board filename during downloads. Device credentials stay on the local network. Use a trusted network because the page and local upload use HTTP.
+
+If GitHub is unavailable, the new file is still publishing, or your browser cannot verify the download, **Manual upload** still accepts the matching OTA file or a locally built `.pio/build/<build>/firmware.bin`. Verify manual downloads against the release’s `SHA256SUMS`. Never upload a merged full-flash image here.
+
+**Meshimi migration.** The earlier single-application layout has no second slot. Back up your identity and settings first. Install the new merged image once by USB to change partitions. Repartitioning can erase device data. Later versions support browser updates.
 
 ## Supported boards
 
