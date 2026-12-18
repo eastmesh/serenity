@@ -1,5 +1,5 @@
 # Build and publish a complete Serenity firmware release from a version tag.
-# Create/push a tag such as v0.5.0 to build each configured board and publish
+# Create/push a tag such as v0.7.3-1.19.0 to build each configured board and publish
 # its OTA image (serenity-<build>.bin), full-flash image
 # (serenity-<build>-merged.bin) and SHA256SUMS on the GitHub release.
 name: Build firmware
@@ -27,6 +27,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - name: Verify Serenity and MeshCore versions
+        run: python3 tools/release_version.py --check "$GITHUB_REF_NAME"
+      - name: Web API and release tests
+        run: python3 -m unittest discover -s tests
       - name: Page header matches page source
         run: python3 tools/build-companion-panel.py --check
       - uses: actions/cache@v4

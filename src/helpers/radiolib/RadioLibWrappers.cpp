@@ -54,6 +54,15 @@ void RadioLibWrapper::setTxPower(int8_t dbm) {
   _radio->setOutputPower(dbm);
 }
 
+#ifdef FARSCAPE_WEB
+bool RadioLibWrapper::prepareForRetune() {
+  // Do not interrupt TX or discard an incoming packet. Resume RX on the next loop.
+  if (state != STATE_IDLE && (state != STATE_RX || isReceivingPacket())) return false;
+  idle();
+  return true;
+}
+#endif
+
 void RadioLibWrapper::idle() {
   _radio->standby();
   state = STATE_IDLE;   // need another startReceive()

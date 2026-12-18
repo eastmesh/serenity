@@ -22,6 +22,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from release_version import versions
+
+SERENITY, MESHCORE = versions()
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES = ROOT / "src/helpers/web/companion"
 MAX_TEXT_LEN = 160
@@ -53,6 +56,9 @@ dev = {
     "channels": [{"i": 0, "name": "Public"}, {"i": 1, "name": "#local"}],
     "manual_add": False,
     "app_connected": False,
+    "radio": {"freq": 915.0, "bw": 250.0, "sf": 10, "cr": 5, "tx": 22, "minTx": -9, "maxTx": 22,
+              "hash": 1, "repeat": False, "minFreq": 150, "maxFreq": 960,
+              "bandwidths": [7800, 10400, 15600, 20800, 31250, 41700, 62500, 125000, 250000, 500000]},
     "autoadd_config": 0,
     "autoadd_hops": 0,
     "history": [],
@@ -712,12 +718,38 @@ class Handler(BaseHTTPRequestHandler):
         op = q.get("op", [""])[0]
         arg = lambda k, d=None: q.get(k, [d])[0]
         with lock:
+            if not post and op == "presets":
+                source = (ROOT / "src/helpers/ui/tdeck/RadioPresets.h").read_text()
+                rows = re.findall(r'\{"([^"]+)", ([\d.]+)f, ([\d.]+)f, (\d+), (\d+), (\d+)\}', source)
+                return self.send(200, [[name, float(freq), float(bw), int(sf), int(cr), int(size)]
+                                       for name, freq, bw, sf, cr, size in rows])
+            if post and op == "radio":
+                radio = dev["radio"]
+                limits = {"freq": (150000, radio["maxFreq"] * 1000), "bw": (7800, 500000), "sf": (5, 12),
+                          "cr": (5, 8), "tx": (radio["minTx"], radio["maxTx"]), "hash": (1, 3), "repeat": (0, 1)}
+                values = {}
+                for key, (low, high) in limits.items():
+                    raw = arg(key, "")
+                    if len(raw) > 9 or not re.fullmatch(r"-?[0-9]+", raw) or not low <= int(raw) <= high:
+                        return self.send(400, {"error": "Invalid radio settings"})
+                    values[key] = int(raw)
+                if values["bw"] not in radio["bandwidths"]:
+                    return self.send(400, {"error": "Invalid radio settings"})
+                if values["repeat"] and values["freq"] not in (433000, 869495, 918000):
+                    return self.send(400, {"error": "Turn off client repeat for this frequency"})
+                values["repeat"] = bool(values["repeat"])
+                values["freq"] /= 1000
+                values["bw"] /= 1000
+                if any(radio[k] != v for k, v in values.items()):
+                    radio.update(values)
+                    dev["cfg"] += 1
+                return self.send(200, {"ok": True})
             if not post and op == "state":
                 connected = wifi_connected()
                 return self.send(200, {
                     "boot": dev["boot"], "rev": dev["rev"], "cfg": dev["cfg"], "name": dev["name"], "key": dev["key"],
-                    "time": int(time.time()), "version": "v1.19.0-mock",
-                    "radio": {"freq": 915.0, "bw": 250.0, "sf": 10, "cr": 5, "tx": 22},
+                    "time": int(time.time()), "version": f"v{MESHCORE}-mock",
+                    "serenityVersion": SERENITY, "radio": dev["radio"],
                     "wifi": {"ssid": dev["ssid"], "connected": connected, "ip": "192.168.1.50" if connected else "",
                              "setupNetwork": setup_network_up(),
                              "setupNetworkAllowed": dev["setup_allowed"], "apName": "Serenity-" + dev["key"][:4].upper(),

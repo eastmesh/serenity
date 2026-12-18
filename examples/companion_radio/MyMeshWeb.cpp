@@ -6,6 +6,7 @@
 #include "MyMesh.h"
 
 #include <WiFi.h>
+#include <helpers/ui/tdeck/RadioPresets.h>
 #include <helpers/TxtDataHelpers.h>
 
 namespace {
@@ -86,6 +87,69 @@ private:
 
 bool queryValue(const char* query, const char* key, char* out, size_t out_size) {
   return query != nullptr && httpd_query_key_value(query, key, out, out_size) == ESP_OK;
+}
+
+// Use integer kHz and Hz on the wire, like the companion protocol.
+bool radioInt(const char* query, const char* key, int low, int high, int& value) {
+  char buf[10];
+  if (!queryValue(query, key, buf, sizeof(buf))) return false;
+  const char* digits = buf + (buf[0] == '-');
+  if (!*digits || strspn(digits, "0123456789") != strlen(digits)) return false;
+  value = atoi(buf);
+  return value >= low && value <= high;
+}
+
+#ifdef MIN_LORA_TX_POWER
+constexpr int minTxDbm = MIN_LORA_TX_POWER;
+#else
+constexpr int minTxDbm = -9;
+#endif
+#if defined(USE_SX1276)
+constexpr int maxFreqKhz = 1020000;
+#elif defined(USE_SX1262) || defined(USE_LR1110)
+constexpr int maxFreqKhz = 960000;
+#elif defined(USE_SX1268)
+constexpr int maxFreqKhz = 810000;
+#else
+constexpr int maxFreqKhz = 2500000;
+#endif
+
+#if defined(USE_SX1268)
+constexpr int minFreqKhz = 410000;
+#elif defined(SERENITY_24GHZ_ONLY)
+constexpr int minFreqKhz = 2400000;
+#elif defined(SERENITY_DUAL_BAND_RX)
+constexpr int minFreqKhz = 863000;
+#else
+constexpr int minFreqKhz = 150000;
+#endif
+
+bool validFrequency(int khz) {
+  if (khz < minFreqKhz || khz > maxFreqKhz) return false;
+#if defined(USE_SX1276)
+  return khz <= 175000 || (khz >= 395000 && khz <= 525000) || khz >= 862000;
+#elif defined(SERENITY_DUAL_BAND_RX)
+  return khz <= 928000 || khz >= 2400000;
+#elif defined(USE_LR1121)
+  return khz <= 960000 || (khz >= 1900000 && khz <= 2200000) || khz >= 2400000;
+#else
+  return true;
+#endif
+}
+
+constexpr int bandwidthsHz[] = {
+#if defined(USE_SX1262) || defined(USE_SX1268) || defined(USE_SX1276)
+    7800, 10400, 15600, 20800, 31250, 41700,
+#endif
+    62500, 125000, 250000, 500000,
+#if defined(USE_LR1121)
+    203125, 406250,
+#endif
+};
+
+bool validBandwidth(int hz) {
+  for (int bw : bandwidthsHz) if (hz == bw) return true;
+  return false;
 }
 
 void error(Json& j, int* status, int code, const char* message) {
@@ -255,6 +319,27 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
   Json j(reply, reply_size);
   *status = 200;
 
+  // Fetch the shared regional list once per Settings session, never on each state poll.
+  if (!is_post && strcmp(op, "presets") == 0) {
+    j.raw("[");
+    bool first = true;
+    for (const auto& p : radiopresets::kPresets) {
+      if (!validFrequency(lroundf(p.freq * 1000))) continue;
+      if (!first) j.raw(",");
+      first = false;
+      j.raw("["); j.str(p.title);
+      j.raw(","); j.f(p.freq, 3);
+      j.raw(","); j.f(p.bw, 3);
+      j.raw(","); j.u32(p.sf);
+      j.raw(","); j.u32(p.cr);
+      j.raw(","); j.u32(p.path_hash_size);
+      j.raw("]");
+    }
+    j.raw("]");
+    if (j.full) error(j, status, 500, "preset list too large");
+    return true;
+  }
+
   if (!is_post && strcmp(op, "state") == 0) {
     j.raw("{");
     j.key("boot"); j.u32(farscape.bootId());
@@ -264,12 +349,25 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("key"); j.hex(self_id.pub_key, PUB_KEY_SIZE);
     j.raw(","); j.key("time"); j.u32(getRTCClock()->getCurrentTime());
     j.raw(","); j.key("version"); j.str(FIRMWARE_VERSION);
+    j.raw(","); j.key("serenityVersion"); j.str(SERENITY_VERSION);
     j.raw(","); j.key("radio"); j.raw("{");
     j.key("freq"); j.f(_prefs.freq, 3);
-    j.raw(","); j.key("bw"); j.f(_prefs.bw, 1);
+    j.raw(","); j.key("bw"); j.f(_prefs.bw, 3);
     j.raw(","); j.key("sf"); j.u32(_prefs.sf);
     j.raw(","); j.key("cr"); j.u32(_prefs.cr);
     j.raw(","); j.key("tx"); j.i32(_prefs.tx_power_dbm);
+    j.raw(","); j.key("minTx"); j.i32(minTxDbm);
+    j.raw(","); j.key("bandwidths"); j.raw("[");
+    for (int bw : bandwidthsHz) {
+      if (bw != bandwidthsHz[0]) j.raw(",");
+      j.i32(bw);
+    }
+    j.raw("]");
+    j.raw(","); j.key("maxTx"); j.i32(MAX_LORA_TX_POWER);
+    j.raw(","); j.key("minFreq"); j.i32(minFreqKhz / 1000);
+    j.raw(","); j.key("maxFreq"); j.i32(maxFreqKhz / 1000);
+    j.raw(","); j.key("hash"); j.u32(_prefs.path_hash_mode + 1);
+    j.raw(","); j.key("repeat"); j.boolean(_prefs.isRepeatEn());
     j.raw("}");
     NetworkService& net = farscape.network();
     j.raw(","); j.key("wifi"); j.raw("{");
@@ -637,6 +735,51 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
       n = farscape.clearConversation(false, 0, key);
     }
     j.raw("{\"ok\":true,\"cleared\":"); j.i32(n); j.raw("}");
+    return true;
+  }
+
+  if (strcmp(op, "radio") == 0) {
+    int freq, bw, sf, cr, tx, hash, repeat;
+    if (!radioInt(query, "freq", minFreqKhz, maxFreqKhz, freq) || !validFrequency(freq) ||
+        !radioInt(query, "bw", 7800, 500000, bw) || !validBandwidth(bw) ||
+        !radioInt(query, "sf", 5, 12, sf) || !radioInt(query, "cr", 5, 8, cr) ||
+        !radioInt(query, "tx", minTxDbm, MAX_LORA_TX_POWER, tx) ||
+        !radioInt(query, "hash", 1, 3, hash) || !radioInt(query, "repeat", 0, 1, repeat)) {
+      error(j, status, 400, "Invalid radio settings");
+      return true;
+    }
+#if defined(USE_SX1276)
+    if (sf < 6) {
+      error(j, status, 400, "This radio requires SF6 or higher");
+      return true;
+    }
+#endif
+    if (repeat && !isValidClientRepeatFreq(freq)) {
+      error(j, status, 400, "Turn off client repeat for this frequency");
+      return true;
+    }
+    const float mhz = freq / 1000.0f, khz = bw / 1000.0f;
+    const bool tune = _prefs.freq != mhz || _prefs.bw != khz || _prefs.sf != sf || _prefs.cr != cr;
+    const bool power = _prefs.tx_power_dbm != tx;
+    if (tune || power || _prefs.path_hash_mode != hash - 1 || _prefs.isRepeatEn() != bool(repeat)) {
+      if ((tune || power) && !radio_driver.prepareForRetune()) {
+        error(j, status, 503, "Radio busy, try again");
+        return true;
+      }
+      _prefs.freq = mhz;
+      _prefs.bw = khz;
+      _prefs.sf = sf;
+      _prefs.cr = cr;
+      _prefs.tx_power_dbm = tx;
+      _prefs.path_hash_mode = hash - 1;
+      _prefs.setRepeatEn(repeat != 0);
+      savePrefs();
+      if (tune) radio_driver.setParams(mhz, khz, sf, cr);
+      // A band change can also change which power amplifier is used.
+      if (tune || power) radio_driver.setTxPower(tx);
+      pushSelfInfoToApp();
+    }
+    j.raw("{\"ok\":true}");
     return true;
   }
 

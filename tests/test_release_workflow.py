@@ -43,3 +43,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("name: serenity-${{ matrix.env }}", workflow)
         self.assertIn("name: Serenity Firmware ${{ github.ref_name }}", workflow)
         self.assertNotIn("Farscape", workflow)
+
+    def test_release_tag_matches_both_firmware_versions(self):
+        import subprocess
+        import sys
+
+        script = [sys.executable, "tools/release_version.py"]
+        tag = subprocess.check_output(script, text=True).strip()
+        self.assertRegex(tag, r"^v\d+\.\d+\.\d+-\d+\.\d+\.\d+$")
+        subprocess.run(script + ["--check", tag], check=True, capture_output=True)
+        bad_tag = tag.split("-")[0]
+        self.assertNotEqual(subprocess.run(script + ["--check", bad_tag], capture_output=True).returncode, 0)
+        self.assertIn('tools/release_version.py --check "$GITHUB_REF_NAME"',
+                      Path(".github/workflows/build.yml").read_text())

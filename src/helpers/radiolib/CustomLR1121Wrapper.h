@@ -1,5 +1,6 @@
 #pragma once
 
+#define USE_LR1121 1
 #include "CustomLR1121.h"
 #include "RadioLibWrappers.h"
 #include "LR11x0Reset.h"
@@ -11,7 +12,8 @@ public:
   void setParams(float freq, float bw, uint8_t sf, uint8_t cr) override {
     ((CustomLR1121 *)_radio)->setFrequency(freq);
     ((CustomLR1121 *)_radio)->setSpreadingFactor(sf);
-    ((CustomLR1121 *)_radio)->setBandwidth(bw);
+    // RadioLib uses a separate bandwidth table for the legacy high-band modes.
+    ((CustomLR1121 *)_radio)->setBandwidth(bw, bw == 203.125f || bw == 406.25f || bw == 812.5f);
     ((CustomLR1121 *)_radio)->setCodingRate(cr);
     updatePreamble(sf);
     PacketMillis pm = calcMaxPacketMillis(sf, bw, cr, preambleLengthForSF(sf));

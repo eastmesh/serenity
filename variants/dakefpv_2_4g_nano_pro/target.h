@@ -1,5 +1,7 @@
 #pragma once
 
+#define SERENITY_24GHZ_ONLY 1
+
 #define RADIOLIB_STATIC_ONLY 1
 #include <RadioLib.h>
 #include "DakeBoard.h"

@@ -1,6 +1,6 @@
 # Build and Flash
 
-GitHub Actions builds firmware only when a release tag matching `v*` is pushed. Pushing a tag such as `v0.7.2` builds every target and publishes a GitHub release with individual OTA `.bin` files, merged full-flash `.bin` files, and `SHA256SUMS`. The artifacts and release files are named after the build: `serenity-<build>.bin` is the image for updating from the page, and `serenity-<build>-merged.bin` is the full-flash image to write at `0x0`. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
+GitHub Actions builds firmware only when a release tag matching `v*` is pushed. Run `python3 tools/release_version.py` to print the expected tag from the Serenity and MeshCore versions in `examples/companion_radio/MyMesh.h`. CI rejects a mismatch. Pushing the matching tag, for example `v0.7.3-1.19.0`, builds every target and publishes a GitHub release with individual OTA `.bin` files, merged full-flash `.bin` files, and `SHA256SUMS`. The artifacts and release files are named after the build: `serenity-<build>.bin` is the image for updating from the page, and `serenity-<build>-merged.bin` is the full-flash image to write at `0x0`. Or build the firmware from source as below. The repository uses [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python tooling and runs PlatformIO through `uv run`.
 
 ## Setup
 

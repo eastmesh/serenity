@@ -261,6 +261,24 @@ nav button[aria-pressed=true]{background:var(--active)}
         <div class="out-line" id="deviceOut"></div>
       </section>
       <section>
+        <h3>Radio</h3>
+        <p class="note">Match your local mesh and antenna band. Check local limits before transmitting. An external amplifier can raise output above the selected power.</p>
+        <form id="radioForm">
+          <fieldset id="radioFields" disabled style="border:0;margin:0;padding:0;min-width:0">
+            <div class="row"><label for="radioPreset">Preset</label><select id="radioPreset"><option value="">Custom</option></select></div>
+            <div class="row"><label for="rfFreq">Frequency (MHz)</label><input id="rfFreq" type="number" inputmode="decimal" required min="150" step="0.001"></div>
+            <div class="row"><label for="rfBw">Bandwidth (kHz)</label><select id="rfBw" required></select></div>
+            <div class="row"><label for="rfSf">Spreading factor</label><select id="rfSf"></select></div>
+            <div class="row"><label for="rfCr">Coding rate</label><select id="rfCr"></select></div>
+            <div class="row"><label for="rfTx">TX power (dBm)</label><input id="rfTx" type="number" required step="1"></div>
+            <div class="row"><label for="rfHash">Path hash size</label><select id="rfHash"><option value="1">1 byte</option><option value="2">2 bytes</option><option value="3">3 bytes</option></select></div>
+            <div class="row"><label class="check"><input type="checkbox" id="rfRepeat"> Enable client repeat</label></div>
+            <div class="row"><button class="primary" type="submit">Save radio</button><button type="button" id="undoRadio">Discard edits</button></div>
+          </fieldset>
+        </form>
+        <div class="out-line" id="radioOut" role="status"></div>
+      </section>
+      <section>
         <h3>Wi-Fi</h3>
         <div class="note" id="wifiInfo"></div>
         <div class="row" style="margin-top:10px"><label for="wifiSsid">Network name</label><input id="wifiSsid" maxlength="32" autocomplete="off"></div>
@@ -538,7 +556,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var all = [];
     function page(offset) {
       return apiJson("contacts", { offset: offset }).then(function (r) {
-        all = all.concat(r.items);
+        r.items.forEach(function (contact) { all.push(contact); });
         if (r.next != null && r.next > offset) return page(r.next);
       });
     }
@@ -567,13 +585,13 @@ nav button[aria-pressed=true]{background:var(--active)}
         store.cursor = 0;
         if (since !== 0) { polling = false; return poll(); }
       }
-      var changed = false;
+      var changed = false, removed = false;
       r.items.forEach(function (it) {
         var id = r.boot + ":" + it.seq;
         var m = byId[id];
         if (it.del) {
           // its conversation's history was deleted (here or from another browser)
-          if (m) { store.msgs.splice(store.msgs.indexOf(m), 1); delete byId[id]; changed = true; }
+          if (m) { delete byId[id]; removed = changed = true; }
           return;
         }
         if (m) {
@@ -586,6 +604,8 @@ nav button[aria-pressed=true]{background:var(--active)}
         byId[id] = m;
         changed = true;
       });
+      // Compact once per batch when another client clears a long conversation.
+      if (removed) store.msgs = store.msgs.filter(function (m) { return byId[m.id] === m; });
       store.cursor = r.cursor;
       if (changed) { persist(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
       // channels or settings changed by a MeshCore app, the device's screen or another browser
@@ -1337,11 +1357,101 @@ nav button[aria-pressed=true]{background:var(--active)}
   $("contactType").addEventListener("change", renderContacts);
 
   // ---------- settings
+  var radioEdited = false, radioSaving = false, presets = null, lastRadio = "";
+  for (var sf = 5; sf <= 12; sf++) $("rfSf").add(new Option("SF" + sf, sf));
+  for (var cr = 5; cr <= 8; cr++) $("rfCr").add(new Option("4/" + cr, cr));
+  function loadPresets() {
+    if (presets) return;
+    presets = [];
+    apiJson("presets").then(function (rows) {
+      presets = rows;
+      rows.forEach(function (p, i) { $("radioPreset").add(new Option(p[0], i)); });
+      if (state && !radioEdited && !radioSaving) matchPreset(state.radio);
+    }).catch(function () {
+      presets = null;
+      $("radioOut").textContent = "Could not load presets. Reopen Settings to retry or enter values manually.";
+    });
+  }
+  function matchPreset(r) {
+    // Several regions share the same profile. Don't guess a region in that case.
+    var match = -1;
+    for (var i = 0; presets && i < presets.length; i++) {
+      var p = presets[i];
+      if (p[1] !== r.freq || p[2] !== r.bw || p[3] !== r.sf || p[4] !== r.cr || (p[5] && p[5] !== r.hash)) continue;
+      if (match !== -1) { match = -1; break; }
+      match = i;
+    }
+    $("radioPreset").value = match === -1 ? "" : String(match);
+  }
+  function renderRadio(r) {
+    if (radioEdited || radioSaving) return;
+    var signature = JSON.stringify(r);
+    if (lastRadio === signature) return;
+    lastRadio = signature;
+    $("rfFreq").min = r.minFreq;
+    $("rfFreq").max = r.maxFreq;
+    $("rfTx").min = r.minTx;
+    $("rfTx").max = r.maxTx;
+    $("rfBw").options.length = 0;
+    r.bandwidths.forEach(function (hz) { $("rfBw").add(new Option(hz / 1000, hz)); });
+    matchPreset(r);
+    $("rfFreq").value = r.freq;
+    $("rfBw").value = Math.round(r.bw * 1000);
+    $("rfSf").value = r.sf;
+    $("rfCr").value = r.cr;
+    $("rfTx").value = r.tx;
+    $("rfHash").value = r.hash;
+    $("rfRepeat").checked = r.repeat;
+    $("radioFields").disabled = false;
+  }
+  $("radioPreset").addEventListener("change", function () {
+    if (!this.value) return;
+    var p = presets[+this.value];
+    $("rfFreq").value = p[1];
+    $("rfBw").value = Math.round(p[2] * 1000);
+    $("rfSf").value = p[3];
+    $("rfCr").value = p[4];
+    $("rfHash").value = p[5] || state.radio.hash;
+    radioEdited = true;
+    $("radioOut").textContent = "";
+  });
+  $("radioForm").addEventListener("input", function (e) {
+    radioEdited = true;
+    if (/^rf(Freq|Bw|Sf|Cr|Hash)$/.test(e.target.id)) $("radioPreset").value = "";
+    $("radioOut").textContent = "";
+  });
+  $("undoRadio").addEventListener("click", function () {
+    radioEdited = false;
+    lastRadio = "";
+    renderRadio(state.radio);
+    $("radioOut").textContent = "";
+  });
+  $("radioForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (lastRadio !== JSON.stringify(state.radio)) {
+      $("radioOut").textContent = "The radio changed elsewhere. Discard edits to see the new settings before saving.";
+      return;
+    }
+    if (radioSaving || !confirm("Apply these settings now? A different radio profile can disconnect you from your mesh.")) return;
+    var data = { freq: Math.round($("rfFreq").value * 1000), bw: $("rfBw").value, sf: $("rfSf").value,
+      cr: $("rfCr").value, tx: +$("rfTx").value, hash: $("rfHash").value, repeat: $("rfRepeat").checked ? 1 : 0 };
+    radioSaving = $("radioFields").disabled = true;
+    show("radioOut", apiJson("radio", data, "").then(function () {
+      radioEdited = false;
+      lastRadio = "";
+      return loadState().then(function () { return online ? "Radio settings saved." : "Saved. Reconnect to verify settings."; });
+    })).catch(function () {}).finally(function () {
+      radioSaving = $("radioFields").disabled = false;
+      renderRadio(state.radio);
+    });
+  });
+
   function renderSettings() {
     if (!state) return;
     if (document.activeElement !== $("setName")) $("setName").value = state.name;
     var r = state.radio;
-    $("radioInfo").textContent = r.freq + " MHz · BW " + r.bw + " kHz · SF" + r.sf + " · CR " + r.cr + " · " + r.tx + " dBm · key " + state.key.slice(0, 8) + "…";
+    renderRadio(r);
+    $("radioInfo").textContent = r.freq + " MHz · BW " + r.bw + " kHz · SF" + r.sf + " · CR 4/" + r.cr + " · " + r.tx + " dBm · key " + state.key.slice(0, 8) + "…";
     var w = state.wifi;
     $("wifiInfo").textContent = w.connected ? "Connected to " + w.ssid + " at http://" + w.ip + "/."
       : w.ssid ? "Trying to connect to " + w.ssid + "." + (w.setupNetwork ? " The setup network is open." : "")
@@ -1352,7 +1462,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     renderOwnNetwork(w);
     renderTimeZone();
     renderAutoAdd();
-    $("fwInfo").textContent = "Running " + state.version + ". Message history on the device: " + state.historySize + " messages.";
+    $("fwInfo").textContent = "Serenity " + state.serenityVersion + " · MeshCore " + state.version + ". Message history on the device: " + state.historySize + " messages.";
     renderMqtt();
   }
   // The device's own network, kept on with a WPA/WPA2 password so old devices can join it too.
@@ -1856,7 +1966,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   $("tabChats").addEventListener("click", function () { showTab("chats"); });
   $("tabTimeline").addEventListener("click", function () { showTab("timeline"); });
   $("tabContacts").addEventListener("click", function () { showTab("contacts"); });
-  $("tabSettings").addEventListener("click", function () { showTab("settings"); loadState(); });
+  $("tabSettings").addEventListener("click", function () { showTab("settings"); loadPresets(); loadState(); });
 
   // Full-height layout that follows the visible screen (older Safari has no dvh units).
   function fitHeight() { $("app").style.setProperty("--vh", window.innerHeight + "px"); }
@@ -1868,8 +1978,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   loadState().then(function () { return loadContacts(); }).then(poll);
   setInterval(function () { if (!document.hidden) poll(); }, 2500);
   setInterval(function () { if (document.hidden) poll(); }, 15000);
-  setInterval(loadState, 20000);
-  setInterval(loadContacts, 120000);
+  // Hidden tabs already poll for config and contact revisions every 15 seconds.
+  setInterval(function () { if (!document.hidden) loadState(); }, 20000);
+  setInterval(function () { if (!document.hidden) loadContacts(); }, 120000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
 })();
 </script>

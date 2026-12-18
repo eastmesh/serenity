@@ -1,5 +1,7 @@
 #pragma once
 
+#define SERENITY_DUAL_BAND_RX 1
+
 #include <Arduino.h>
 #include <RadioLib.h>
 #include "UnifiedBoard.h"

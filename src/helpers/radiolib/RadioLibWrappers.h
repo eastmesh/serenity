@@ -36,6 +36,9 @@ public:
   }
 
   void begin() override;
+#ifdef FARSCAPE_WEB
+  bool prepareForRetune();
+#endif
   virtual void powerOff() { _radio->sleep(); }
   int recvRaw(uint8_t* bytes, int sz) override;
   uint32_t getEstAirtimeFor(int len_bytes) override;

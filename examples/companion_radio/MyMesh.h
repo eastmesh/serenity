@@ -10,6 +10,10 @@
 #define FIRMWARE_BUILD_DATE "3 Dec 2026"
 #endif
 
+#ifdef FARSCAPE_WEB
+#define SERENITY_VERSION "0.7.3"
+#endif
+
 #ifndef FIRMWARE_VERSION
 #define FIRMWARE_VERSION "v1.19.0"
 #endif
