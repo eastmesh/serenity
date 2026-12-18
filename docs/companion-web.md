@@ -81,11 +81,11 @@ None of these builds has been tested on hardware yet. They all compile, except t
 
 1. Flash the build and power the radio.
 2. With no Wi-Fi saved, it opens an open network called **Serenity-XXXX** (`XXXX` is the start of its public key). Join it.
-3. Most phones, tablets and laptops then show a sign-in window with the radio's landing page (see [The setup network's sign-in page](#the-setup-networks-sign-in-page)). Tap **Sign in and set up Wi-Fi**. If nothing pops up, open `http://192.168.4.1/`.
-4. Sign in with the password **password**.
+3. Most phones, tablets and laptops then show a sign-in window with the radio's landing page (see [The setup network's sign-in page](#the-setup-networks-sign-in-page)). Tap **Set up Wi-Fi**. If nothing pops up, open `http://192.168.4.1/`.
+4. The companion opens automatically unless you previously saved a web password.
 5. In **Settings → Wi-Fi**, enter your network name and password and press **Save and connect**. The page waits for the device to join, then shows its address on your network, such as `http://192.168.1.50/`, with a bar at the top to copy it. The setup network stays up a few minutes for anyone still on it, then closes.
 6. Join your network again and open that address. You can also find it from your router, or open `http://meshcore_<name>.local/` where your system supports `.local` names. `<name>` is the device name with anything other than letters, digits, `-` and `_` removed.
-7. Change the web password in **Settings → Web password**. The page reminds you until you do.
+7. Optionally choose **Settings → Web password → Set password** to require sign-in. Use **Remove password** there to restore open access.
 
 If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
 
@@ -134,7 +134,7 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
 
 `http://<device>/eink` is a plain black-and-white page for e-readers and old browsers (a Kindle, a PSP), working the same as Farscape's Kindle view. Browsers too old for the full page are sent there from the sign-in page, and the sign-in page links to it.
 
-- It signs in with the web password and remembers it with a cookie, so the browser needs cookies on. It shares the full page's session.
+- It asks for a password only if you set one. Enable cookies to keep the session. It shares the full page's session.
 - The newest messages come first, eight to a page, with large **Earlier**, **Later** and **Latest** buttons, day headings and markers for quiet gaps. Conversation types are shown by border: solid for a channel, dashed for a DM, double for a room. **Not confirmed** and **Failed** show under your direct messages.
 - Tap a conversation at the bottom to show only that one; it then has **Write a message**.
 - Each message has **Reply**, which opens a plain form quoting it. In a channel or room the reply starts with `@[name]`. If it can't be sent (too long, or the radio is busy) the form comes back with the reason and your text.
@@ -237,18 +237,19 @@ These work from the CLI in a MeshCore app and from the serial rescue console.
 | `set setup.ap.pwd <password>` | The password it uses while kept on: 8 to 63 characters |
 | `get web.tz` / `set web.tz <offset>` | The e-reader page's time zone, as hours from UTC: `+10`, `-5`, `+5:30` |
 | `get web.status` | Web server state and address |
-| `set web.password <password>` | 4 to 32 characters, no spaces |
+| `set web.password <password>` | Require sign-in (4 to 32 characters, no spaces) |
+| `clear web.password` | Restore password-free access |
 
 Wi-Fi settings from an earlier `*_companion_radio_wifi` build are kept.
 
 ## Security
 
 - The page uses plain HTTP, not HTTPS. Your Wi-Fi's own encryption (WPA2 or WPA3) protects it from outsiders, but anyone already on the same network can see the web password, the session and messages as they cross it. Use it on a home network you trust, never on public Wi-Fi.
-- Anyone on the same network who knows the password can read and send messages and change settings. Change the default password, and don't expose the device to the internet.
+- By default anyone who can reach the page can read and send messages, change settings and install firmware. Set a web password to restrict access. Keep the device off the public internet.
 - The setup network has no Wi-Fi password, so the Wi-Fi password you enter there can be read by anyone nearby who is watching. It only opens while Wi-Fi isn't working; set Wi-Fi up somewhere private, and change your Wi-Fi password if you think someone was listening.
 - Kept on, the device's network has a password because anyone on it could otherwise use the radio: the MeshCore app connection on port 5000 has no password of its own. It allows WPA as well as WPA2 for old devices; WPA is weaker, so use a long password you don't use anywhere else.
 - The device dropped HTTPS so the memory a TLS session needs can hold message history instead (see the boards table above).
-- Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Changing the password doesn't sign out browsers that are already signed in.
+- Browsers signed in at the same time share one session. It ends after 15 minutes with no page open. Setting, changing or removing the password ends the shared session.
 
 ## Working on the page
 
@@ -258,6 +259,6 @@ The page's source is `src/helpers/web/companion/login.html`, `app.html` and `por
 python3 tools/build-companion-panel.py
 ```
 
-to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). The mock answers the same requests as the firmware, with made-up contacts and traffic. With `--setup-network` it starts with no Wi-Fi saved, as on the setup network: `/portal` is the landing page, and requests sent with another site's `Host` header (a phone's check, such as `curl -H 'Host: captive.apple.com' http://127.0.0.1:8080/hotspot-detect.html`) get the captive portal's answers. After **Save and connect** it takes a few seconds to "join" and keeps the setup network up for five minutes.
+to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/`. The mock answers the same requests as the firmware, with made-up contacts and traffic. With `--setup-network` it starts with no Wi-Fi saved, as on the setup network: `/portal` is the landing page, and requests sent with another site's `Host` header (a phone's check, such as `curl -H 'Host: captive.apple.com' http://127.0.0.1:8080/hotspot-detect.html`) get the captive portal's answers. After **Save and connect** it takes a few seconds to "join" and keeps the setup network up for five minutes.
 
 The page avoids features missing from Safari 15 (iOS 15), such as `<dialog>`, `color-mix()` and `dvh` units, and falls back where `requestSubmit()` is missing.

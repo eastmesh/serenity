@@ -494,7 +494,8 @@ esp_err_t WebPanelServer::handleLogin(httpd_req_t* req) {
     return httpd_resp_send_500(req);
   }
 
-  if (!ctx->self->readRequestBody(req, password, kWebPasswordBufferSize)) {
+  password[0] = 0;
+  if (req->content_len > 0 && !ctx->self->readRequestBody(req, password, kWebPasswordBufferSize)) {
     freeScratchBuffer(password);
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad request");
   }
@@ -727,8 +728,14 @@ esp_err_t WebPanelServer::handleEink(httpd_req_t* req) {
     return httpd_resp_send_500(req);
   }
   WebPanelServer* self = ctx->self;
+  char cookie[96];
   if (!self->hasSessionCookie(req)) {
-    return self->sendEinkSignIn(req, nullptr);
+    if (self->_runner->getWebAdminPassword()[0]) {
+      return self->sendEinkSignIn(req, nullptr);
+    }
+    if (!self->_token[0]) self->refreshToken();
+    snprintf(cookie, sizeof(cookie), "%s=%s; Path=/; HttpOnly; SameSite=Strict", kSessionCookie, self->_token);
+    httpd_resp_set_hdr(req, "Set-Cookie", cookie);
   }
   char query[kWebQueryBufferSize];
   query[0] = 0;

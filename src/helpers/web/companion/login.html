@@ -30,13 +30,12 @@ small a{color:var(--accent)}
 <main>
   <h1>Serenity</h1>
   <p>MeshCore companion</p>
-  <form id="form">
+  <form id="form" hidden>
     <label for="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" autofocus required>
     <button id="go" type="submit">Sign in</button>
   </form>
   <div id="status" role="alert"></div>
-  <small>A new device's password is <b>password</b>. You can change it in Settings.</small>
   <small>On an e-reader or an old browser, use the <a href="/eink">e-reader page</a>.</small>
 </main>
 <script>
@@ -48,21 +47,32 @@ small a{color:var(--accent)}
   var go = document.getElementById("go");
   form.addEventListener("submit", function (e) {
     e.preventDefault();
+    login(document.getElementById("password").value);
+  });
+  function login(password) {
     go.disabled = true;
     status.textContent = "";
-    fetch("/login", { method: "POST", body: document.getElementById("password").value })
+    fetch("/login", { method: "POST", body: password })
       .then(function (res) {
         return res.text().then(function (text) {
+          if (!password && res.status === 401) {
+            form.hidden = false;
+            go.disabled = false;
+            document.getElementById("password").focus();
+            return;
+          }
           if (!res.ok) throw new Error(res.status === 401 ? "Wrong password" : (text || "Sign-in failed"));
           try { sessionStorage.setItem(KEY, text.trim()); } catch (e2) {}
           location.replace("/app");
         });
       })
       .catch(function (err) {
-        status.textContent = err.message === "Failed to fetch" ? "Can't reach the device" : err.message;
+        form.hidden = false;
         go.disabled = false;
+        status.textContent = err.message === "Failed to fetch" ? "Can't reach the device" : err.message;
       });
-  });
+  }
+  login("");
 })();
 </script>
 </body>

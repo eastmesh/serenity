@@ -92,8 +92,6 @@ nav button[aria-pressed=true]{background:var(--active)}
 .row input{flex:1;min-width:160px}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
 .out-line{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);white-space:pre-wrap;margin-top:8px;min-height:18px}
-.warnbar{background:#ffcc80;color:#1c1400;padding:6px 12px;font-size:14px;display:none}
-.warnbar a{color:inherit;font-weight:700}
 .movedbar{background:var(--surface);border-bottom:1px solid var(--ok);padding:6px 12px;font-size:14px;display:none;align-items:center;gap:8px;flex-wrap:wrap}
 .movedbar .text{flex:1;min-width:12em}
 .movedbar a{color:var(--ok);font-weight:700;word-break:break-all}
@@ -186,7 +184,6 @@ nav button[aria-pressed=true]{background:var(--active)}
       <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span></button>
     </nav>
   </header>
-  <div class="warnbar" id="pwbar">This device still uses the default password. <a href="#" id="pwlink">Change it in Settings</a>.</div>
   <div class="movedbar" id="movedbar" role="status"><span class="text" id="movedText"></span><button id="movedCopy">Copy address</button><button id="movedClose" aria-label="Hide">✕</button></div>
 
   <div class="main" id="chats">
@@ -300,7 +297,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       <section>
         <h3>Web password</h3>
         <div class="row"><label for="newPwd">New password</label><input id="newPwd" type="password" minlength="4" maxlength="32" autocomplete="new-password"></div>
-        <div class="row"><button id="savePwd">Change password</button></div>
+        <div class="row"><button id="savePwd">Set password</button><button id="removePwd" hidden>Remove password</button></div>
         <div class="out-line" id="pwdOut"></div>
       </section>
       <section>
@@ -318,7 +315,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       </section>
       <section>
         <h3>Restart</h3>
-        <div class="row"><button id="reboot">Restart device</button><button id="signOut">Sign out</button></div>
+        <div class="row"><button id="reboot">Restart device</button><button id="signOut" hidden>Sign out</button></div>
       </section>
     </div>
   </div>
@@ -517,7 +514,8 @@ nav button[aria-pressed=true]{background:var(--active)}
       online = true;
       state = s;
       $("node").textContent = s.name;
-      $("pwbar").style.display = s.defaultPassword ? "block" : "none";
+      $("savePwd").textContent = s.passwordRequired ? "Change password" : "Set password";
+      $("removePwd").hidden = $("signOut").hidden = !s.passwordRequired;
       setPill();
       renderMoved();
       // Without network time, give the device this browser's clock.
@@ -1530,9 +1528,16 @@ nav button[aria-pressed=true]{background:var(--active)}
     var v = $("newPwd").value;
     if (v.length < 4) { $("pwdOut").textContent = "Use at least 4 characters."; return; }
     if (/\s/.test(v)) { $("pwdOut").textContent = "Spaces aren't allowed."; return; }
-    show("pwdOut", cli("set web.password " + v)).then(function () { $("newPwd").value = ""; return loadState(); }).catch(function () {});
+    updatePassword("set web.password " + v);
   });
-  $("pwlink").addEventListener("click", function (e) { e.preventDefault(); showTab("settings"); $("newPwd").focus(); });
+  $("removePwd").addEventListener("click", function () {
+    updatePassword("clear web.password");
+  });
+  function updatePassword(command) {
+    show("pwdOut", cli(command)).then(function (reply) {
+      if (/^(> ?)?OK/.test(reply)) signOut();
+    }).catch(function () {});
+  }
   $("reboot").addEventListener("click", function () {
     if (!confirm("Restart the device?")) return;
     cli("reboot").catch(function () {});

@@ -283,7 +283,7 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("apPassword"); j.boolean(net.hasApPassword());
     j.raw("}");
     j.raw(","); j.key("tz"); j.i32(farscape.tzMinutes());
-    j.raw(","); j.key("defaultPassword"); j.boolean(farscape.isDefaultPassword());
+    j.raw(","); j.key("passwordRequired"); j.boolean(farscape.passwordRequired());
     j.raw(","); j.key("historySize"); j.u32(farscape.historyCapacity());
     j.raw(","); j.key("limits"); j.raw("{");
     j.key("direct"); j.u32(MAX_TEXT_LEN);

@@ -500,16 +500,20 @@ bool FarscapeWeb::loadPassword() {
   if (n <= 0) return false;
   buf[n] = 0;
   StrHelper::strncpy(_password, buf, sizeof(_password));
-  return _password[0] != 0;
+  return true;
 }
 
 bool FarscapeWeb::savePassword(const char* pwd) {
   if (_fs == nullptr) return false;
   File f = _fs->open(kPasswordFile, "w");
   if (!f) return false;
-  f.write(reinterpret_cast<const uint8_t*>(pwd), strlen(pwd));
+  // Store a NUL for an explicit opt-out even if the build has a custom default.
+  const size_t size = pwd[0] ? strlen(pwd) : 1;
+  const size_t written = f.write(reinterpret_cast<const uint8_t*>(pwd), size);
   f.close();
+  if (written != size) return false;
   StrHelper::strncpy(_password, pwd, sizeof(_password));
+  _web.lockSession();
   return true;
 }
 
@@ -540,10 +544,6 @@ bool FarscapeWeb::saveTimeZone(int minutes) {
   f.close();
   _tz_minutes = minutes;
   return true;
-}
-
-bool FarscapeWeb::isDefaultPassword() const {
-  return strcmp(_password, FARSCAPE_DEFAULT_WEB_PASSWORD) == 0;
 }
 
 // ---------- CLI
@@ -600,6 +600,8 @@ bool FarscapeWeb::handleCommand(const char* command, char* reply, size_t reply_s
     }
   } else if (strcmp(command, "get web.status") == 0 || strcmp(command, "get web") == 0) {
     _web.formatWebStatusReply(reply, reply_size);
+  } else if (strcmp(command, "clear web.password") == 0) {
+    snprintf(reply, reply_size, "%s", savePassword("") ? "OK - password removed" : "Err - save failed");
   } else if (memcmp(command, "set web.password ", 17) == 0) {
     const char* pwd = &command[17];
     size_t len = strlen(pwd);

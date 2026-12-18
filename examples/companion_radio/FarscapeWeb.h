@@ -28,7 +28,7 @@
 #endif
 
 #ifndef FARSCAPE_DEFAULT_WEB_PASSWORD
-  #define FARSCAPE_DEFAULT_WEB_PASSWORD "password"
+  #define FARSCAPE_DEFAULT_WEB_PASSWORD ""
 #endif
 
 class MyMesh;
@@ -107,7 +107,7 @@ public:
   int historyCapacity() const { return _capacity; }
   int historyCount() const { return _count; }
   const FarscapeMsg* historyAt(int i) const;  // 0 = oldest
-  bool isDefaultPassword() const;
+  bool passwordRequired() const { return _password[0] != 0; }
   NetworkService& network() { return _network; }
   // Time zone for the e-reader page, in minutes east of UTC.
   int tzMinutes() const { return _tz_minutes; }

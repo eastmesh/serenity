@@ -54,8 +54,9 @@ Known limitations (reports welcome, but these are documented behaviour):
 - The web companion serves plain HTTP: the web password, session token and
   messages are readable by anyone on the same network
 - The setup access point is open, so Wi-Fi details entered there can be
-  overheard, and the default web password is `password` until changed
-- Changing the web password doesn't sign out browsers already signed in
+  overheard
+- Web access is open by default. Anyone who can reach the device can use the
+  companion and install firmware until a web password is set
 
 Out of scope:
 - Physical access attacks (e.g., JTAG, UART extraction of keys)

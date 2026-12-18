@@ -3,7 +3,7 @@
 
     python3 tools/companion-panel-mock.py [--port 8080]
 
-then open http://127.0.0.1:8080/ and sign in with "password". With --setup-network it
+then open http://127.0.0.1:8080/. With --setup-network it
 starts with no Wi-Fi saved, as on the open setup network, and answers phones'
 connectivity checks the way the captive portal does (landing page at /portal). It serves
 src/helpers/web/companion/*.html straight from disk (reload to see edits) and answers
@@ -39,7 +39,7 @@ dev = {
     "seq": 0,
     "name": "Serenity Test",
     "key": hashlib.sha256(b"self").hexdigest(),
-    "password": "password",
+    "password": "",
     "token": "",
     "ssid": "HomeNet",
     "setup_allowed": True,
@@ -478,9 +478,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def send(self, code, body, ctype="application/json; charset=utf-8"):
+    def send(self, code, body, ctype="application/json; charset=utf-8", cookie=None):
         data = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body)).encode()
         self.send_response(code)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
@@ -561,10 +563,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/eink.css":
             return self.send(200, eink_style(), "text/css; charset=utf-8")
         if url.path == "/eink":
-            if not self.cookie_authed():
-                return self.send(200, eink_sign_in(), "text/html; charset=utf-8")
             with lock:
-                return self.send(200, eink_page(url.query), "text/html; charset=utf-8")
+                cookie = None
+                if not self.cookie_authed():
+                    if dev["password"]:
+                        return self.send(200, eink_sign_in(), "text/html; charset=utf-8")
+                    if not dev["token"]:
+                        dev["token"] = "%032X" % random.getrandbits(128)
+                    cookie = "farscape=%s; Path=/; HttpOnly; SameSite=Strict" % dev["token"]
+                return self.send(200, eink_page(url.query), "text/html; charset=utf-8", cookie)
         if url.path == "/eink/stamp":
             if not self.cookie_authed():
                 return self.send(401, b"Unauthorized", "text/plain")
@@ -682,10 +689,14 @@ class Handler(BaseHTTPRequestHandler):
                     return "Err - use hours from UTC, like +10, -5 or +5:30"
                 dev["tz"] = minutes
                 return "OK"
+            if cmd == "clear web.password":
+                dev["password"] = dev["token"] = ""
+                return "OK - password removed"
             if cmd.startswith("set web.password "):
                 pwd = cmd[17:]
                 if not 4 <= len(pwd) <= 32:
                     return "Err - use 4 to 32 characters"
+                dev["token"] = ""
                 dev["password"] = pwd
                 return "OK - sign in again with the new password"
             if cmd == "reboot":
@@ -712,7 +723,7 @@ class Handler(BaseHTTPRequestHandler):
                              "setupNetworkAllowed": dev["setup_allowed"], "apName": "Serenity-" + dev["key"][:4].upper(),
                              "apAlways": dev["ap_always"], "apPassword": len(dev["ap_pwd"]) >= 8},
                     "tz": dev["tz"],
-                    "defaultPassword": dev["password"] == "password", "historySize": HISTORY,
+                    "passwordRequired": bool(dev["password"]), "historySize": HISTORY,
                     "limits": {"direct": MAX_TEXT_LEN, "channel": MAX_TEXT_LEN - len(dev["name"].encode()) - 2},
                     "contacts": len(CONTACTS), "maxContacts": MAX_CONTACTS, "appConnected": dev["app_connected"],
                     "autoAdd": {"manual": dev["manual_add"], "config": dev["autoadd_config"],
@@ -879,7 +890,7 @@ def main():
         add(peer=CONTACTS[0]["key"], name="Alice", text="hi from Alice", ts=int(time.time()) - 600)
     if not args.quiet:
         threading.Thread(target=chatter, daemon=True).start()
-    print(f"Serenity companion mock on http://127.0.0.1:{args.port}/ (password: password)")
+    print(f"Serenity companion mock on http://127.0.0.1:{args.port}/")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 

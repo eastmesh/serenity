@@ -2688,10 +2688,6 @@ struct UITask::State {
              mesh->farscape.historyCount());
     drawInfo(g, y, "Status", s, kText);
     y += 12;
-    if (mesh->farscape.isDefaultPassword()) {
-      drawText(g, kSmall, 8, y, "The web password is still \"password\": change it", kWarn);
-      drawText(g, kSmall, 8, y + 10, "in Settings on the web page.", kWarn);
-    }
 
     static const char* const kActions[kDeviceActions + 1] = {"Send advert (nearby)", "Send advert (whole mesh)",
                                                              "Wi-Fi network", "Run a command", "Settings",

@@ -26,6 +26,7 @@ public:
 
   void formatWebStatusReply(char* reply, size_t reply_size) const;
   bool isPanelRunning() const { return _panel.isRunning(); }
+  void lockSession() { _panel.lockSession(); }
   bool isPanelUnlocked() const { return _panel.hasSessionToken(); }
 
 private:

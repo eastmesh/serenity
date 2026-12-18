@@ -90,7 +90,7 @@ The page's source is plain HTML in [`src/helpers/web/companion/`](./src/helpers/
 python3 tools/build-companion-panel.py
 ```
 
-To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/` (password `password`). It answers the same requests as the firmware, with made-up contacts and traffic.
+To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/`. It answers the same requests as the firmware, with made-up contacts and traffic.
 
 The firmware side is in:
 
@@ -104,7 +104,7 @@ Only the web companion and the MeshCore code it uses. The MeshCore-EastMesh buil
 
 ## Security
 
-The web page has a password but is meant for your own network. It uses plain HTTP (dropping HTTPS freed the memory for a larger message history), so anyone on that network can see the password and messages as they cross it, and Wi-Fi details typed on the open setup network can be overheard. Kept on, the device's own network needs a password, since the MeshCore app connection has none. Anyone on that network who knows the password can read and send messages and change settings. Change the default password `password` after first setup, and don't expose the device to the internet. See [Security](./docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
+The web page opens without a password by default. You can require one in **Settings → Web password**. It uses plain HTTP (dropping HTTPS freed the memory for a larger message history), so anyone on that network can see the password and messages as they cross it, and Wi-Fi details typed on the open setup network can be overheard. Kept on, the device's own network needs a password, since the MeshCore app connection has none. Without a web password, anyone who can reach the page can read and send messages, change settings and install firmware. Keep the device on a trusted network. See [Security](./docs/companion-web.md#security) in the guide, and [SECURITY.md](./SECURITY.md) to report a vulnerability.
 
 ## Credits and license
 
