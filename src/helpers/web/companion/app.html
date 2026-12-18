@@ -168,6 +168,10 @@ nav button[aria-pressed=true]{background:var(--active)}
   nav{gap:4px}
   nav button{padding:6px 9px}
 }
+/* iPhone Safari can zoom on focus when field text is below 16px. */
+@media (pointer:coarse), (max-width:720px){
+  input,textarea,select,.sheet textarea{font-size:16px}
+}
 </style>
 </head>
 <body>

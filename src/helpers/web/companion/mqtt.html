@@ -43,6 +43,10 @@ h3{margin:0 0 10px;font-size:15px}
 .stats b{color:var(--ink);font-weight:600}
 .hidden{display:none}
 @media (pointer:coarse){.row label.check{min-height:44px}button{min-height:44px}}
+/* iPhone Safari can zoom on focus when field text is below 16px. */
+@media (pointer:coarse), (max-width:720px){
+  input,select{font-size:16px}
+}
 </style>
 </head>
 <body>
