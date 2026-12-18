@@ -3,12 +3,17 @@ import unittest
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
-    def test_release_workflow_runs_checks_and_per_board_builds_for_v050_tag(self):
+    def test_only_release_tag_pushes_trigger_builds(self):
+        workflow = Path(".github/workflows/build.yml").read_text()
+        triggers = workflow.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(triggers, "  push:\n    tags:\n      - 'v*'")
+        self.assertNotIn("pull_request", workflow)
+        self.assertNotIn("workflow_dispatch", workflow)
+        self.assertNotIn("branches:", workflow)
+
+    def test_release_workflow_runs_checks_and_per_board_builds(self):
         workflow = Path(".github/workflows/build.yml").read_text()
 
-        self.assertIn("on:", workflow)
-        self.assertIn("branches: [main]", workflow)
-        self.assertIn("'v*'", workflow)
         self.assertIn("softprops/action-gh-release@v2", workflow)
         self.assertIn("actions/download-artifact@v4", workflow)
         self.assertIn("needs: [check, build]", workflow)
@@ -28,7 +33,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("firmware-merged.bin", workflow)
         self.assertIn('expected_ota = {f"serenity-{env}.bin" for env in expected}', publish)
         self.assertIn('expected_merged = {f"serenity-{env}-merged.bin" for env in expected}', publish)
-        self.assertIn("Version tags such as `v0.5.0` also build every target and publish a GitHub release", Path("README.md").read_text())
+        self.assertIn("builds firmware only when a release tag matching `v*` is pushed", Path("README.md").read_text())
 
     def test_release_assets_and_title_carry_the_serenity_name(self):
         workflow = Path(".github/workflows/build.yml").read_text()

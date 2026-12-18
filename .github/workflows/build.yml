@@ -6,13 +6,8 @@ name: Build firmware
 
 on:
   push:
-    branches: [main]
     tags:
       - 'v*'
-  pull_request:
-    types: [closed]
-    branches: [main]
-  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
@@ -24,14 +19,11 @@ permissions:
 jobs:
   check:
     name: Checks and list of builds
-    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       envs: ${{ steps.envs.outputs.envs }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -63,8 +55,6 @@ jobs:
         env: ${{ fromJSON(needs.check.outputs.envs) }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true

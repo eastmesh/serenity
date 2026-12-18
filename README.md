@@ -66,7 +66,7 @@ The [full list](./docs/companion-web.md#supported-boards) gives each board's bui
 
 For v0.6.4 and older firmware, see the [original Serenity releases](https://github.com/eastmesh/serenity-archive/releases).
 
-Every pull request merged into `main` is built by GitHub Actions: open the latest **Build firmware** run on the repository's Actions tab and download your board's artifact (signed in to GitHub). Version tags such as `v0.5.0` also build every target and publish a GitHub release with individual OTA `.bin` files, merged full-flash images, and `SHA256SUMS`. Each file is named after its build: `serenity-<build>.bin` for updating from the page and `serenity-<build>-merged.bin` for a full flash. For an existing release, download the matching `.bin` from GitHub Releases. To build from source instead:
+GitHub Actions builds firmware only when a release tag matching `v*` is pushed. Pushing a tag such as `v0.7.2` builds every target and publishes a GitHub release with individual OTA `.bin` files, merged full-flash images, and `SHA256SUMS`. Each file is named after its build: `serenity-<build>.bin` for updating from the page and `serenity-<build>-merged.bin` for a full flash. For an existing release, download the matching `.bin` from GitHub Releases. To build from source instead:
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. From this folder, run `uv sync`.

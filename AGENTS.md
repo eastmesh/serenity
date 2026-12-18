@@ -82,7 +82,7 @@ grep -ho '^\[env:[^]]*' variants/*/platformio.ini | cut -c6-
 
 Don't add release tags unless asked.
 
-CI: `.github/workflows/build.yml` runs on pushes to `main`, merged pull requests, `v*` tags and by hand. It checks the page header is up to date, runs the native tests, then builds every `*_companion_radio_web` env (taken from `variants/*/platformio.ini`, so new boards are picked up) and keeps each one's `firmware.bin` and merged image as a run artifact. A tag also publishes them as a GitHub release with `SHA256SUMS`; `tests/test_release_workflow.py` checks the workflow.
+CI: `.github/workflows/build.yml` runs only when a `v*` release tag is pushed. It checks the page header is up to date, runs the native tests, then builds every `*_companion_radio_web` env (taken from `variants/*/platformio.ini`, so new boards are picked up) and keeps each one's `firmware.bin` and merged image as a run artifact. A tag also publishes them as a GitHub release with `SHA256SUMS`; `tests/test_release_workflow.py` checks the workflow.
 
 ## Pulling in Upstream Changes
 
