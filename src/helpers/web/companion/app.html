@@ -1501,9 +1501,10 @@ nav button[aria-pressed=true]{background:var(--active)}
   var apEdited = false;
   function renderOwnNetwork(w) {
     var name = w.apName || "the device's network";
-    $("apInfo").textContent = w.apAlways
-      ? name + " stays on, with WPA/WPA2 so devices that only know WPA (a PSP, say) can join. On it, the device is at 192.168.4.1."
-      : "It's called " + name + ". Turned on, it stays up with a password, so phones, e-readers and old devices that only know WPA (a PSP, say) can reach the radio wherever it is. On it, the device is at 192.168.4.1.";
+    $("apInfo").textContent = (w.apAlways
+      ? name + " stays on."
+      : "Set a password to keep " + name + " on.") +
+      " Connect to this network and open 192.168.4.1 to use the radio.";
     $("apPwd").placeholder = w.apPassword ? "Saved" : "8 to 63 characters";
     if (!apEdited) $("apAlways").checked = !!w.apAlways;
   }

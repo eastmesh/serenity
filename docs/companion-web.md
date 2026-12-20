@@ -128,7 +128,7 @@ While the open setup network is up, the device answers every name lookup on it w
 
 The device can keep its **Serenity-XXXX** network up all the time, alongside your Wi-Fi, so a phone, e-reader or games console can reach the radio wherever it is, with or without your Wi-Fi. In **Settings → Wi-Fi → The device's own network**, tick **Keep it on, even when Wi-Fi works**, choose a password (8 to 63 characters) and press **Save**. From the CLI: `set setup.ap.pwd <password>`, then `set setup.ap always`.
 
-- While it's kept on, the network needs that password. It uses WPA/WPA2, so devices that only know WPA (a PSP, for example) can join as well as current ones. When it isn't kept on, the setup network stays open as before.
+- While it's kept on, the network needs that password. When it isn't kept on, the setup network stays open as before.
 - On it, the device is at `http://192.168.4.1/`. Devices on it can reach the radio but not your Wi-Fi or the internet.
 - The radio has one Wi-Fi radio, so its network uses your Wi-Fi's channel. If your router changes channel, devices on the radio's network drop off for a moment.
 - While someone is on the radio's network and your Wi-Fi isn't connected, the device tries your Wi-Fi every five minutes rather than constantly, since each try can drop them.
