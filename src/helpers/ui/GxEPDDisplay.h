@@ -76,5 +76,6 @@ public:
   void drawXbm(int x, int y, const uint8_t* bits, int w, int h) override;
   void drawSleepIcon();
   uint16_t getTextWidth(const char* str) override;
+  bool fitsLargePreview(const char* str, int top) override;
   void endFrame() override;
 };

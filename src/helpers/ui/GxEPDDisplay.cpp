@@ -240,6 +240,14 @@ uint16_t GxEPDDisplay::getTextWidth(const char* str) {
   return ceil((w + 1) / scale_x);
 }
 
+bool GxEPDDisplay::fitsLargePreview(const char* str, int top) {
+  // Measure the wrapped FreeSans glyphs from the same baseline as setCursor.
+  int16_t x, y;
+  uint16_t w, h;
+  display.getTextBounds(str, offset_x * scale_x, (top + offset_y) * scale_y, &x, &y, &w, &h);
+  return y + h <= display.height();
+}
+
 void GxEPDDisplay::endFrame() {
   if (_isOn == false) return;
   uint32_t crc = display_crc.finalize();

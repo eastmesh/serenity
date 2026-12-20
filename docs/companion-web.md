@@ -101,6 +101,12 @@ None of these builds has been tested on hardware yet. They all compile, except t
 
 If the saved Wi-Fi can't be reached for a minute, the setup network opens again so you can fix it. Turn that off with **Open a setup network when Wi-Fi can't connect** in Settings, or `set setup.ap off` from the CLI.
 
+### On the radio display
+
+The home screen shows **Setup 192.168.4.1** when the setup network is active and the radio hasn't joined Wi-Fi. Once connected, it shows the radio's address on your network. **Wi-Fi offline** means neither address is available.
+
+Short message previews use larger text when they fit. The display sleeps after one minute by default. E-ink panels can keep the last image visible while asleep. If your radio has a saved timeout, use `set ui.auto_off_delay 60` in the CLI to change it to one minute.
+
 ### The setup network's sign-in page
 
 While the open setup network is up, the device answers every name lookup on it with its own address, so a phone's "is there internet?" check reaches the radio, and the phone shows its sign-in window ("Sign in to network" on Android) with the landing page. Any web address typed on the setup network also leads there.

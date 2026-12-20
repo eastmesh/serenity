@@ -18,8 +18,11 @@ class E213Display : public DisplayDriver {
   uint32_t last_display_crc_value = 0;
   uint16_t _color;
 
+  // Two physical pixels per UI unit, including fonts and icons.
+  static constexpr int scale = 2;
+
 public:
-  E213Display(RefCountedDigitalPin* periph_power = NULL) : DisplayDriver(250, 122), _periph_power(periph_power) {}
+  E213Display(RefCountedDigitalPin* periph_power = NULL) : DisplayDriver(250 / scale, 122 / scale), _periph_power(periph_power) {}
   ~E213Display(){
     if(display!=NULL) {
       delete display;

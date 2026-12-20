@@ -41,6 +41,10 @@ public:
   virtual void drawRect(int x, int y, int w, int h) = 0;
   virtual void drawXbm(int x, int y, const uint8_t* bits, int w, int h) = 0;
   virtual uint16_t getTextWidth(const char* str) = 0;
+  // Called with size 2 selected. The default GFX font uses 12x16 cells.
+  virtual bool fitsLargePreview(const char* str, int top) {
+    return strlen(str) <= (width() / 12) * ((height() - top) / 16);
+  }
   virtual void drawTextCentered(int mid_x, int y, const char* str) {   // helper method (override to optimise)
     int w = getTextWidth(str);
     setCursor(mid_x - w/2, y);

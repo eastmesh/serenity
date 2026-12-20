@@ -18,8 +18,11 @@ class E290Display : public DisplayDriver {
   uint32_t last_display_crc_value = 0;
   uint16_t _color;
 
+  // Two physical pixels per UI unit, including fonts and icons.
+  static constexpr int scale = 2;
+
 public:
-  E290Display(RefCountedDigitalPin* periph_power = NULL) : DisplayDriver(296, 128), _periph_power(periph_power) {}
+  E290Display(RefCountedDigitalPin* periph_power = NULL) : DisplayDriver(296 / scale, 128 / scale), _periph_power(periph_power) {}
 
   bool begin();
   bool isOn() override { return _isOn; }

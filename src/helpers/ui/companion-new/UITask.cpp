@@ -7,9 +7,20 @@
   #include <WiFi.h>
 #endif
 
-#ifndef AUTO_OFF_MILLIS
-  #define AUTO_OFF_MILLIS     15000   // 15 seconds
+#ifdef ENABLE_WIFI_INTERFACE
+static void drawAddress(DisplayDriver& display, int y) {
+  IPAddress ip = WiFi.localIP();
+  bool setup = WiFi.status() != WL_CONNECTED || !uint32_t(ip);
+  if (setup) ip = (WiFi.getMode() & WIFI_AP) ? WiFi.softAPIP() : IPAddress();
+  char line[24] = "Wi-Fi offline";
+  if (uint32_t(ip)) {
+    snprintf(line, sizeof(line), "%s %u.%u.%u.%u", setup ? "Setup" : "IP:", ip[0], ip[1], ip[2], ip[3]);
+  }
+  display.setTextSize(1);
+  display.drawTextCentered(display.width() / 2, y, line);
+}
 #endif
+
 #define BOOT_SCREEN_MILLIS   3000   // 3 seconds
 
 #ifdef PIN_STATUS_LED
@@ -60,27 +71,24 @@ public:
   }
 
   int render(DisplayDriver& display) override {
-    // meshcore logo
+    const int mid = display.width() / 2;
+    const bool tall = display.height() >= 120;
     display.setColor(UIColor::corp_blue);
-    int logoWidth = 128;
-    display.drawXbm((display.width() - logoWidth) / 2, 3, meshcore_logo, logoWidth, 13);
-
-    // meshcore website
-    const char* website = "https://meshcore.io";
-    display.setColor(UIColor::primary_txt);
-    display.setTextSize(1);
-    uint16_t websiteWidth = display.getTextWidth(website);
-    display.setCursor((display.width() - websiteWidth) / 2, 22);
-    display.print(website);
+    display.setTextSize(tall ? 3 : 2);
+    display.drawTextCentered(mid, tall ? 25 : 5, "SERENITY");
+    // A pair of ripples below the wordmark.
+    const int y = tall ? 44 : 25;
+    display.fillRect(mid - 30, y, 60, 1);
+    display.fillRect(mid - 16, y + 3, 32, 1);
 
     // version info
     display.setColor(UIColor::primary_txt);
     display.setTextSize(1);
-    display.drawTextCentered(display.width()/2, 35, _version_info);
+    display.drawTextCentered(display.width()/2, tall ? 68 : 35, _version_info);
 
     display.setColor(UIColor::secondary_txt);
     display.setTextSize(1);
-    display.drawTextCentered(display.width()/2, 48, _build_date);
+    display.drawTextCentered(display.width()/2, tall ? 94 : 48, _build_date);
 
     return 1000;
   }
@@ -374,9 +382,7 @@ public:
         #ifdef ENABLE_WIFI_INTERFACE
         display.setTextSize(1);
         display.drawTextCentered(display.width() / 2, 29, time_str);
-        IPAddress ip = WiFi.localIP();
-        snprintf(tmp, sizeof(tmp), "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-        display.drawTextCentered(display.width() / 2, 40, tmp);
+        drawAddress(display, 40);
         #else
         display.setTextSize(2);
         display.drawTextCentered(display.width() / 2, 30, time_str);
@@ -395,10 +401,15 @@ public:
       } else {
         display.setColor(UIColor::primary_txt);
         #ifdef ENABLE_WIFI_INTERFACE
-        // smaller unread message ui for wifi variants
-        display.setTextSize(1);
-        sprintf(tmp, "Unread Msg: %d", _task->getMsgCount());
-        display.drawTextCentered(display.width() / 2, 22, tmp);
+        if (!compact_screen) {
+          display.setTextSize(2);
+          snprintf(tmp, sizeof(tmp), "MSG: %d", _task->getMsgCount());
+          display.drawTextCentered(display.width() / 2, _node_prefs->ui_show_clock ? 21 : 36, tmp);
+        } else {
+          display.setTextSize(1);
+          sprintf(tmp, "Unread Msg: %d", _task->getMsgCount());
+          display.drawTextCentered(display.width() / 2, 22, tmp);
+        }
         #else
         // larger unread message ui for non wifi variants
         display.setTextSize(2);
@@ -407,15 +418,12 @@ public:
         #endif
         if (_node_prefs->ui_show_clock) {
           display.setTextSize(3);
-          display.drawTextCentered(display.width() / 2, 60, time_str);
+          display.drawTextCentered(display.width() / 2, 68, time_str);
           display.setTextSize(1);
-          display.drawTextCentered(display.width() / 2, 80, date_str);
+          display.drawTextCentered(display.width() / 2, 88, date_str);
         }
         #ifdef ENABLE_WIFI_INTERFACE
-          IPAddress ip = WiFi.localIP();
-          snprintf(tmp, sizeof(tmp), "IP: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-          display.setTextSize(1);
-          display.drawTextCentered(display.width() / 2, 32, tmp);
+          drawAddress(display, compact_screen ? 34 : (_node_prefs->ui_show_clock ? 40 : 75));
         #endif
         if (_task->hasConnection()) {
           display.setColor(UIColor::warning_txt);
@@ -423,7 +431,7 @@ public:
           if (_node_prefs->ui_show_clock)
             display.drawTextCentered(display.width() / 2, 110, "< Connected >");
           else
-            display.drawTextCentered(display.width() / 2, 43, "< Connected >");
+            display.drawTextCentered(display.width() / 2, compact_screen ? 48 : 105, "< Connected >");
         } else if (_task->getBLEPin() != 0) { // BT pin
           display.setColor(UIColor::warning_txt);
           sprintf(tmp, "Pin:%lu", (unsigned long)_task->getBLEPin());
@@ -432,7 +440,7 @@ public:
             display.drawTextCentered(display.width() / 2, 110, tmp);
           } else {
             display.setTextSize(2);
-            display.drawTextCentered(display.width() / 2, 43, tmp);
+            display.drawTextCentered(display.width() / 2, compact_screen ? 44 : 105, tmp);
           }
         }
       }
@@ -467,20 +475,21 @@ public:
     } else if (_page == HomePage::RADIO) {
       display.setColor(UIColor::primary_txt);
       display.setTextSize(1);
+      const int row = (display.height() - 17) / 4;
       // freq / sf
       display.setCursor(0, 20);
       sprintf(tmp, "FQ: %06.3f   SF: %d", _node_prefs->freq, _node_prefs->sf);
       display.print(tmp);
 
-      display.setCursor(0, 31);
+      display.setCursor(0, 20 + row);
       sprintf(tmp, "BW: %03.2f     CR: %d", _node_prefs->bw, _node_prefs->cr);
       display.print(tmp);
 
       // tx power,  noise floor
-      display.setCursor(0, 42);
+      display.setCursor(0, 20 + 2 * row);
       sprintf(tmp, "TX: %ddBm", _node_prefs->tx_power_dbm);
       display.print(tmp);
-      display.setCursor(0, 53);
+      display.setCursor(0, 20 + 3 * row);
       sprintf(tmp, "Noise floor: %d", radio_driver.getNoiseFloor());
       display.print(tmp);
 #ifdef BLE_PIN_CODE
@@ -827,16 +836,18 @@ public:
 
     display.drawRect(0, 11, display.width(), 1);  // horiz line
 
-    display.setCursor(0, 14);
     display.setColor(UIColor::secondary_txt);
     char filtered_origin[sizeof(p->origin)];
     display.translateUTF8ToBlocks(filtered_origin, p->origin, sizeof(filtered_origin));
-    display.print(filtered_origin);
+    display.drawTextEllipsized(0, 14, display.width(), filtered_origin);
 
-    display.setCursor(0, 25);
     display.setColor(UIColor::primary_txt);
     char filtered_msg[sizeof(p->msg)];
     display.translateUTF8ToBlocks(filtered_msg, p->msg, sizeof(filtered_msg));
+    const int top = display.height() >= 120 ? 36 : 25;
+    display.setTextSize(2);
+    if (!display.fitsLargePreview(filtered_msg, top)) display.setTextSize(1);
+    display.setCursor(0, top);
     display.printWordWrap(filtered_msg, display.width());
 
     return display.isEink() ? 10000 : 1000; // 10 s for eink

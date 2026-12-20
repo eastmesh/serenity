@@ -70,7 +70,7 @@ public:
     #define UI_SHOW_CLOCK 0
   #endif
   #ifndef AUTO_OFF_MILLIS
-    #define AUTO_OFF_MILLIS 15000
+    #define AUTO_OFF_MILLIS 60000
   #endif
   #ifndef EINK_MAX_PARTIAL_REFRESH
     #define EINK_MAX_PARTIAL_REFRESH 0

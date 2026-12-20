@@ -123,11 +123,11 @@ void E213Display::startFrame(ColorVal bkg) {
   display_crc.reset();
 
   // Fill screen with white first to ensure clean background
-  display->fillRect(0, 0, width(), height(), WHITE);
+  display->fillRect(0, 0, width() * scale, height() * scale, WHITE);
 
   if (bkg == 0) {
     // Fill with black if light background requested (inverted for e-ink)
-    display->fillRect(0, 0, width(), height(), BLACK);
+    display->fillRect(0, 0, width() * scale, height() * scale, BLACK);
   }
   _color = UIColor::primary_txt;
   display->setTextColor(_color);
@@ -136,7 +136,7 @@ void E213Display::startFrame(ColorVal bkg) {
 void E213Display::setTextSize(int sz) {
   display_crc.update<int>(sz);
   // The library handles text size internally
-    display->setTextSize(sz);
+    display->setTextSize(sz * scale);
 }
 
 void E213Display::setColor(ColorVal c) {
@@ -148,7 +148,7 @@ void E213Display::setColor(ColorVal c) {
 void E213Display::setCursor(int x, int y) {
   display_crc.update<int>(x);
   display_crc.update<int>(y);
-    display->setCursor(x, y);
+    display->setCursor(x * scale, y * scale);
 }
 
 void E213Display::print(const char *str) {
@@ -161,7 +161,7 @@ void E213Display::fillRect(int x, int y, int w, int h) {
   display_crc.update<int>(y);
   display_crc.update<int>(w);
   display_crc.update<int>(h);
-    display->fillRect(x, y, w, h, _color);
+    display->fillRect(x * scale, y * scale, w * scale, h * scale, _color);
 }
 
 void E213Display::drawRect(int x, int y, int w, int h) {
@@ -169,7 +169,7 @@ void E213Display::drawRect(int x, int y, int w, int h) {
   display_crc.update<int>(y);
   display_crc.update<int>(w);
   display_crc.update<int>(h);
-    display->drawRect(x, y, w, h, _color);
+    display->drawRect(x * scale, y * scale, w * scale, h * scale, _color);
 }
 
 void E213Display::drawXbm(int x, int y, const uint8_t *bits, int w, int h) {
@@ -193,7 +193,7 @@ void E213Display::drawXbm(int x, int y, const uint8_t *bits, int w, int h) {
 
       // If the bit is set, draw the pixel
       if (bitSet) {
-          display->drawPixel(x + bx, y + by, _color);
+          display->fillRect((x + bx) * scale, (y + by) * scale, scale, scale, _color);
       }
     }
   }
@@ -203,7 +203,7 @@ uint16_t E213Display::getTextWidth(const char *str) {
   int16_t x1, y1;
   uint16_t w, h;
   display->getTextBounds(str, 0, 0, &x1, &y1, &w, &h);
-  return w;
+  return (w + scale - 1) / scale;
 }
 
 void E213Display::endFrame() {
