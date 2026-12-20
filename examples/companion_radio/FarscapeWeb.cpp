@@ -105,7 +105,12 @@ void FarscapeWeb::begin(FILESYSTEM* fs, MyMesh* mesh, const char* legacy_ssid, c
   if (!loadPassword()) {
     StrHelper::strncpy(_password, FARSCAPE_DEFAULT_WEB_PASSWORD, sizeof(_password));
   }
-  loadTimeZone();
+  if (_fs && _fs->exists(kTimeZoneFile)) {
+    loadTimeZone();
+    _mesh->getNodePrefs()->tz_offset = _tz_minutes / 60.0f;
+  } else {
+    _tz_minutes = (int)(_mesh->getNodePrefs()->tz_offset * 60);
+  }
 
   _network.begin(fs, 0, legacy_ssid, legacy_pwd);
   char ap_ssid[24];
@@ -195,6 +200,13 @@ const FarscapeMsg* FarscapeWeb::historyAt(int i) const {
   return &_history[(_head + i) % _capacity];
 }
 
+void FarscapeWeb::reception(int rssi, float snr, uint8_t hops) {
+  if (!_count) return;
+  FarscapeMsg& m = _history[(_head + _count - 1) % _capacity];
+  m.deadline_ms = _mesh->getRTCClock()->getCurrentTime();
+  m.rx = {(int8_t)rssi, (int8_t)(snr * 4), hops, 1};
+}
+
 void FarscapeWeb::recordIncomingDirect(const uint8_t* peer, const char* name, uint32_t ts, const char* text) {
   FarscapeMsg* m = append();
   if (m == nullptr) return;
@@ -276,6 +288,8 @@ void FarscapeWeb::onAck(const uint8_t* ack_crc) {
     if (m->out && m->ack == ack) {
       if (m->status != FarscapeMsg::DELIVERED) {
         m->status = FarscapeMsg::DELIVERED;
+        m->ack = 0;
+        m->deadline_ms = _mesh->getRTCClock()->getCurrentTime();
         touch(m);
       }
       return;
@@ -543,6 +557,7 @@ bool FarscapeWeb::saveTimeZone(int minutes) {
   f.write(reinterpret_cast<const uint8_t*>(buf), strlen(buf));
   f.close();
   _tz_minutes = minutes;
+  _mesh->getNodePrefs()->tz_offset = minutes / 60.0f;
   return true;
 }
 

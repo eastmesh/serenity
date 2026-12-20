@@ -17,6 +17,8 @@ class E213Display : public DisplayDriver {
   CRC32 display_crc;
   uint32_t last_display_crc_value = 0;
   uint16_t _color;
+  unsigned partial = 0, limit = 0;
+  bool full = false;
 
   // Two physical pixels per UI unit, including fonts and icons.
   static constexpr int scale = 2;
@@ -32,6 +34,9 @@ public:
   bool isOn() override { return _isOn; }
   bool isEink() override { return true; }
   void turnOn() override;
+  void turnOn(int count) override { setMaxPartialRefresh(count); turnOn(); }
+  void setMaxPartialRefresh(int count) override { limit = count; }
+  void forceFullRefresh() override { full = true; }
   void turnOff(bool blank) override;
   void turnOff() override;
   void clear() override;

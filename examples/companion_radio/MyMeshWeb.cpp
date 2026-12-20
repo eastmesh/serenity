@@ -7,6 +7,8 @@
 
 #include <WiFi.h>
 #include <esp_ota_ops.h>
+#include <helpers/web/Recovery.h>
+#include <helpers/ui/ScreenLayout.h>
 #include <helpers/ui/tdeck/RadioPresets.h>
 #include <helpers/TxtDataHelpers.h>
 
@@ -253,6 +255,28 @@ const char* MyMesh::webSend(const char* to, const char* body, size_t body_len, i
   return nullptr;
 }
 
+void MyMesh::runPlannedSends() {
+  uint32_t now = getRTCClock()->getCurrentTime();
+  for (int i = 0; i <= 3; ++i) {
+    PendingSend& job = i == 3 ? away : planned[i];
+    if (!job.due || (i != 3 && now < job.due)) continue;
+    const char* why = nullptr;
+    if (i != 3 && now - job.due > 300) why = "Missed send window";
+    if (job.to[0] == 'c') {
+      ChannelDetails channel;
+      if (!getChannel(atoi(job.to+1), channel) ||
+          memcmp(channel.channel.secret, job.channel_key, sizeof(job.channel_key))) why = "Channel changed";
+    }
+    int status;
+    if (!why) why = webSend(job.to, job.text, strlen(job.text), &status);
+    StrHelper::strncpy(last_send, why ? why : "Submitted to radio", sizeof(last_send));
+    job = PendingSend{};
+    farscape.noteConfigChange();
+    next_send_check = millis() + 5000;
+    break;
+  }
+}
+
 void MyMesh::runCli(const char* command, char* reply, size_t reply_size) {
   char cmd[sizeof(cli_command) + 64];
   char out[192];
@@ -355,10 +379,39 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     if (ui_task.hasDisplay()) {
       j.raw(","); j.key("screenInvert"); j.u32(_prefs.ui_invert);
       j.raw(","); j.key("screenOff"); j.u32(_prefs.ui_auto_off_blank);
+      j.raw(","); j.key("paper"); j.boolean(ui_task.isPaper());
+#ifdef TDECK_DEVICE_UI
+      j.raw(","); j.key("deck"); j.boolean(true);
+#endif
+      j.raw(","); j.key("display"); j.raw("[");
+      j.u32(_prefs.ui_auto_off_delay); j.chr(','); j.u32(_prefs.ui_font); j.chr(',');
+      j.u32(_prefs.ui_private); j.chr(','); j.u32(_prefs.ui_night_start); j.chr(',');
+      j.u32(_prefs.ui_night_end); j.chr(','); j.u32(_prefs.ui_dashboard); j.chr(',');
+      j.u32(_prefs.ui_clock_step); j.chr(','); j.u32(_prefs.ui_max_partial); j.chr(']');
     }
 #endif
     const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
     j.raw(","); j.key("build"); j.str(SERENITY_BUILD);
+    j.raw(","); j.key("rollback"); j.boolean(recovery::previous() != nullptr);
+    j.raw(","); j.key("jobs"); j.raw("[");
+    bool first_job = true;
+    for (int i = 0; i <= 3; ++i) {
+      auto& job = i == 3 ? away : planned[i];
+      if (!job.to[0]) continue;
+      if (!first_job) j.chr(',');
+      first_job = false;
+      j.chr('['); j.i32(i); j.chr(','); j.str(job.to); j.chr(','); j.u32(job.due); j.chr(']');
+    }
+    j.chr(']');
+    j.raw(","); j.key("lastSend"); j.str(last_send);
+    j.raw(","); j.key("uptime"); j.u32(esp_timer_get_time()/1000000);
+    j.raw(","); j.key("heap"); j.u32(ESP.getFreeHeap());
+    j.raw(","); j.key("storage"); j.u32(SPIFFS.totalBytes()-SPIFFS.usedBytes());
+    int mv = board.getBattMilliVolts();
+    j.raw(","); j.key("mv"); j.i32(mv);
+    j.raw(","); j.key("battery"); j.i32(screen::battery(mv));
+    j.raw(","); j.key("signal"); j.i32(WiFi.status()==WL_CONNECTED ? WiFi.RSSI() : 0);
+    j.raw(","); j.key("noise"); j.i32(radio_driver.getNoiseFloor());
     j.raw(","); j.key("otaSize"); j.u32(slot ? slot->size : 0);
     j.raw(","); j.key("radio"); j.raw("{");
     j.key("freq"); j.f(_prefs.freq, 3);
@@ -489,6 +542,15 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
       }
       j.raw(","); j.key("ts"); j.u32(next->ts);
       j.raw(","); j.key("out"); j.boolean(next->out != 0);
+      if (!next->out && next->rx.valid) {
+        if (next->deadline_ms >= kMinSaneEpoch) { j.chr(','); j.key("received"); j.u32(next->deadline_ms); }
+        j.chr(','); j.key("rssi"); j.i32(next->rx.rssi);
+        j.chr(','); j.key("snr"); j.f(next->rx.snr4 / 4.0, 2);
+        j.chr(','); j.key("hops"); j.i32(next->rx.hops == 255 ? -1 : next->rx.hops);
+      }
+      if (next->out && next->status == FarscapeMsg::DELIVERED && !next->ack && next->deadline_ms >= kMinSaneEpoch) {
+        j.chr(','); j.key("delivered"); j.u32(next->deadline_ms);
+      }
       if (next->status != FarscapeMsg::NONE) { j.raw(","); j.key("st"); j.str(statusName(next->status)); }
       if (next->kind == FarscapeMsg::CHANNEL) {
         j.raw(","); j.key("ch"); j.u32(next->channel);
@@ -546,6 +608,92 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
 
   if (!is_post) {
     return false;
+  }
+
+  if (strcmp(op, "rollback") == 0) {
+    const auto* previous = recovery::previous();
+    if (!previous || body_len != strlen(SERENITY_BUILD) || memcmp(body, SERENITY_BUILD, body_len) ||
+        esp_ota_set_boot_partition(previous) != ESP_OK) {
+      error(j, status, 400, "Previous image unavailable or invalid");
+    } else {
+      rollback_at = millis() + 2000;
+      j.raw("{\"ok\":true}");
+    }
+    return true;
+  }
+#ifdef DISPLAY_CLASS
+  if (strcmp(op, "display") == 0) {
+    int timeout, font, privacy, start, end, dashboard, step, partial;
+    if (!ui_task.hasDisplay() || !radioInt(query,"timeout",0,3600,timeout) ||
+        !radioInt(query,"font",0,2,font) || !radioInt(query,"privacy",0,1,privacy) ||
+        !radioInt(query,"start",0,23,start) || !radioInt(query,"end",0,23,end) ||
+        !radioInt(query,"dashboard",0,1,dashboard) || !radioInt(query,"step",1,60,step) ||
+        !radioInt(query,"partial",0,255,partial)
+#ifdef TDECK_DEVICE_UI
+        || (timeout && timeout!=30 && timeout!=60 && timeout!=120 && timeout!=300 && timeout!=600)
+#endif
+        ) {
+      error(j,status,400,"Invalid display settings");
+      return true;
+    }
+    _prefs.ui_auto_off_delay = timeout;
+    _prefs.ui_font = font;
+    _prefs.ui_private = privacy;
+    _prefs.ui_night_start = start;
+    _prefs.ui_night_end = end;
+    _prefs.ui_dashboard = dashboard;
+    _prefs.ui_clock_step = step;
+    _prefs.ui_max_partial = partial;
+    savePrefs();
+    ui_task.settingsChanged();
+    j.raw("{\"ok\":true}");
+    return true;
+  }
+#endif
+  if (strcmp(op, "cancel") == 0) {
+    int i;
+    if (!radioInt(query,"slot",0,3,i)) error(j,status,400,"Invalid slot");
+    else {
+      (i == 3 ? away : planned[i]) = PendingSend{};
+      farscape.noteConfigChange();
+      j.raw("{\"ok\":true}");
+    }
+    return true;
+  }
+  if (!strcmp(op, "schedule") || !strcmp(op, "away")) {
+    bool automatic = !strcmp(op,"away");
+    char to[66];
+    int delay_s = 0;
+    uint32_t now = getRTCClock()->getCurrentTime();
+    if (!queryValue(query,"to",to,sizeof(to)) || !body_len || !isValidUtf8(body,body_len) ||
+        body_len + (automatic ? 7 : 0) > MAX_TEXT_LEN ||
+        (!automatic && (now < kMinSaneEpoch || !radioInt(query,"delay",1,604800,delay_s)))) {
+      error(j,status,400,"Check time, destination and message length");
+      return true;
+    }
+    PendingSend* job = automatic ? &away : nullptr;
+    if (!automatic) for (auto& item : planned) if (!item.to[0]) { job = &item; break; }
+    if (!job || job->to[0]) { error(j,status,400,"Cancel an existing entry first"); return true; }
+    if (to[0]=='c' && !automatic) {
+      ChannelDetails ch;
+      if (!to[1] || strspn(to+1,"0123456789")!=strlen(to+1) || strlen(to)>4 ||
+          !getChannel(atoi(to+1),ch) || !ch.name[0] || body_len+strlen(_prefs.node_name)+2 > MAX_TEXT_LEN) {
+        error(j,status,400,"Check channel and message length"); return true;
+      }
+      memcpy(job->channel_key,ch.channel.secret,sizeof(job->channel_key));
+    } else {
+      uint8_t key[PUB_KEY_SIZE];
+      ContactInfo* contact = nullptr;
+      if (to[0]=='d' && strlen(to)==65 && mesh::Utils::fromHex(key,PUB_KEY_SIZE,to+1))
+        contact = lookupContactByPubKey(key,PUB_KEY_SIZE);
+      if (!contact || contact->type != 1) { error(j,status,400,"Choose a saved companion"); return true; }
+    }
+    strcpy(job->to,to);
+    snprintf(job->text,sizeof(job->text),"%s%.*s",automatic ? "[Auto] " : "",(int)body_len,body);
+    job->due = automatic ? 0 : now + delay_s;
+    farscape.noteConfigChange();
+    j.raw("{\"ok\":true}");
+    return true;
   }
 
   if (strcmp(op, "read") == 0) {

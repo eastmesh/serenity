@@ -2,7 +2,7 @@
 """Bake the Serenity companion web pages into src/helpers/web/CompanionPanelHtml.h.
 
 Edit src/helpers/web/companion/login.html, app.html, portal.html (the setup
-network's landing page) and mqtt.html, then run:
+network's landing page) and mqtt.html or docs/_assets/serenity.svg, then run:
 
     python3 tools/build-companion-panel.py
 
@@ -24,7 +24,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src/helpers/web/companion"
 OUT = ROOT / "src/helpers/web/CompanionPanelHtml.h"
-PAGES = [("kCompanionPanelLoginGz", "login.html"), ("kCompanionPanelAppGz", "app.html"),
+PAGES = [("kWordmarkGz", ROOT / "docs/_assets/serenity.svg"),
+         ("kCompanionPanelLoginGz", "login.html"), ("kCompanionPanelAppGz", "app.html"),
          ("kCompanionPanelPortalGz", "portal.html"), ("kCompanionPanelMqttGz", "mqtt.html")]
 
 

@@ -22,6 +22,7 @@ class WebRadioTests(unittest.TestCase):
             spec.loader.exec_module(mock)
         finally:
             sys.path.pop(0)
+        cls.mock = mock
         mock.dev["app_connected"] = False
         server = mock.ThreadingHTTPServer(("127.0.0.1", 0), mock.Handler)
         cls.addClassCleanup(server.server_close)
@@ -31,12 +32,47 @@ class WebRadioTests(unittest.TestCase):
         with urlopen(cls.base + "/login", b"", timeout=5) as response:
             cls.token = response.read().decode()
 
-    def api(self, op, data=None):
+    def api(self, op, data=None, body=b""):
         query = urlencode({"op": op, **(data or {})})
-        req = Request(self.base + "/api/farscape?" + query, None if data is None else b"",
+        req = Request(self.base + "/api/farscape?" + query, None if data is None else body,
                       {"X-Auth-Token": self.token})
         with urlopen(req, timeout=5) as response:
             return json.load(response)
+
+    def test_display_validation(self):
+        values = dict(timeout=120, font=2, privacy=1, start=22, end=7, dashboard=1, step=10, partial=8)
+        self.api("display", values)
+        for k, v in (("step", 0), ("font", 3), ("end", 24), ("partial", 256)):
+            with self.assertRaises(HTTPError):
+                self.api("display", {**values, k: v})
+        self.assertEqual(self.api("state")["display"], list(values.values()))
+
+    def test_scheduled_send_limits(self):
+        args = dict(to="c0", delay=600)
+        for i in range(3):
+            self.api("schedule", args, b"test")
+        with self.assertRaises(HTTPError):
+            self.api("schedule", args, b"overflow")
+        for i in range(3):
+            self.api("cancel", dict(slot=i))
+        self.assertFalse(self.api("state")["jobs"])
+        for op, delay in (("schedule", 0), ("schedule", 604801), ("away", 30)):
+            with self.assertRaises(HTTPError):
+                self.api(op, dict(to="c0", delay=delay), b"test")
+
+    def test_one_time_reply_ignores_automatic_messages(self):
+        contact = next(c for c in self.mock.CONTACTS if c["type"] == 1)
+        key = contact["key"]
+        self.api("away", dict(to="d" + key), b"Out for now")
+        with self.mock.lock:
+            self.mock.add(peer=key, text="[Auto] Another auto reply")
+        self.assertEqual(self.api("state")["jobs"][0][0], 3)
+        with self.mock.lock:
+            self.mock.add(peer=key, text="Hello")
+            self.mock.add(peer=key, text="Are you there?")
+            replies = [m for m in self.mock.dev["history"] if m["out"]]
+        self.assertEqual([m["text"] for m in replies], ["[Auto] Out for now"])
+        self.assertFalse(self.api("state")["jobs"])
 
     profile = dict(freq=916575, bw=62500, sf=7, cr=7, tx=10, hash=2, repeat=0)
 

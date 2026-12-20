@@ -1,0 +1,62 @@
+#include <gtest/gtest.h>
+#include "../../src/helpers/ui/ScreenLayout.h"
+
+namespace {
+struct Panel {
+  int w,h,size,draws;
+  int width() { return w; }
+  int height() { return h; }
+  void setTextSize(int s) { size=s; }
+  void drawTextLeftAlign(int x,int y,const char* str) {
+    EXPECT_GE(x,0);
+    EXPECT_GE(y,0);
+    EXPECT_LE(x+6*size*int(strlen(str)),w);
+    EXPECT_LE(y+8*size,h);
+    ++draws;
+  }
+  void drawTextRightAlign(int x,int y,const char* str) {
+    drawTextLeftAlign(x-6*size*int(strlen(str)),y,str);
+  }
+  void drawTextCentered(int x,int y,const char* str) {
+    drawTextLeftAlign(x-3*size*int(strlen(str)),y,str);
+  }
+};
+
+TEST(Display, DashboardFitsAtEveryDriftOffset) {
+  for (Panel p : {Panel{128,64}, Panel{125,61}, Panel{148,64}, Panel{128,128}}) {
+    bool paper=p.w!=128 || p.h!=64;
+    screen::Layout layout(p.h,paper);
+    for (int i=0;i<35;i++) {
+      p.draws=0;
+      screen::drawClock(p,layout,paper,paper?0:i%7-3,paper?0:i%5-2,"23:59",true,100,"-100 dBm",32);
+      EXPECT_EQ(p.draws,4);
+    }
+    if (paper) {
+      EXPECT_GE(layout.sender,layout.count+8);
+      EXPECT_GE(layout.message,layout.sender+8);
+      EXPECT_LE(layout.message+8,p.h);
+    }
+    p.draws=0;
+    screen::drawClock(p,layout,paper,0,0,"--:--",false,-1,nullptr,0);
+    EXPECT_EQ(p.draws,1);
+  }
+}
+
+TEST(Display, NightAndBattery) {
+  EXPECT_FALSE(screen::night(-1,22,6));
+  EXPECT_TRUE(screen::night(22,22,6));
+  EXPECT_TRUE(screen::night(0,22,6));
+  EXPECT_FALSE(screen::night(6,22,6));
+  EXPECT_TRUE(screen::night(12,10,13));
+  EXPECT_FALSE(screen::night(12,10,10));
+  EXPECT_EQ(-1,screen::battery(0));
+  EXPECT_EQ(0,screen::battery(2900));
+  EXPECT_EQ(50,screen::battery(3600));
+  EXPECT_EQ(100,screen::battery(4300));
+}
+}
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

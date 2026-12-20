@@ -25,6 +25,8 @@ public:
   void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
              BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
 
+  void settingsChanged();
+  bool isPaper() const { return false; }
   bool hasDisplay() const { return _s != nullptr; }
 
   // MeshEventListener

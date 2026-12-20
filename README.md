@@ -48,7 +48,7 @@ The page follows the system's light or dark setting.
 
 ### Settings
 
-![Device settings with idle clock and display inversion controls](./docs/_assets/companion_web_settings.png)
+![Display settings with a live e-ink preview and idle clock controls](./docs/_assets/companion_web_settings.png)
 
 ## Supported boards
 

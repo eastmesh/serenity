@@ -1,4 +1,5 @@
 #include "UITask.h"
+#include <helpers/ui/ScreenLayout.h>
 #include <helpers/TxtDataHelpers.h>
 #include "target.h"
 #include <time.h>
@@ -128,6 +129,7 @@ struct AdvertPath {
 class HomeScreen : public UIScreen {
   enum HomePage {
     FIRST,
+    HISTORY,
     RECENT,
     RADIO,
 #ifdef BLE_PIN_CODE
@@ -440,6 +442,11 @@ public:
           }
         }
       }
+    } else if (_page == HomePage::HISTORY) {
+      display.setColor(UIColor::primary_txt);
+      display.setTextSize(1);
+      display.drawTextCentered(display.width()/2, 25, "Message history");
+      display.drawTextCentered(display.width()/2, 44, PRESS_LABEL " to open");
     } else if (_page == HomePage::RECENT) {
       display.setColor(UIColor::primary_txt);
       int y = 20;
@@ -722,6 +729,10 @@ public:
       return true;
     }
 #endif
+    if (c == KEY_ENTER && _page == HomePage::HISTORY) {
+      _task->openHistory();
+      return true;
+    }
     if (c == KEY_ENTER && _page == HomePage::ADVERT) {
       _task->notify(UIEventType::ack);
 
@@ -788,17 +799,36 @@ class MsgPreviewScreen : public UIScreen {
     char msg[UI_MSG_PREVIEW_SIZE];
   };
   #define MAX_UNREAD_MSGS   32
+  NodePrefs* prefs;
+  int stored = 0, browsing = 0;
+  bool revealed = false;
   int num_unread;
   int head = MAX_UNREAD_MSGS - 1; // index of latest unread message
   MsgEntry unread[MAX_UNREAD_MSGS];
 
 public:
-  MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc) : _task(task), _rtc(rtc) { num_unread = 0; }
+  MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc, NodePrefs* settings) : _task(task), _rtc(rtc), prefs(settings) { num_unread = 0; }
 
-  void clearPreviews() { num_unread = 0; }
+  void clearPreviews() { num_unread = browsing = 0; revealed = false; }
+  bool browse() { browsing = stored; revealed = true; return stored != 0; }
+  int unreadCount() const { return num_unread; }
+  void hide() { revealed = false; }
+  void dashboard(DisplayDriver& display, const screen::Layout& layout) {
+    if (!stored || prefs->ui_private) return;
+    auto& latest = unread[head];
+    char line[sizeof(latest.msg) + sizeof(latest.origin)];
+    display.setTextSize(1);
+    display.translateUTF8ToBlocks(line, latest.origin, sizeof(line));
+    display.drawTextEllipsized(0, layout.sender, display.width(), line);
+    display.translateUTF8ToBlocks(line, latest.msg, sizeof(line));
+    display.drawTextEllipsized(0, layout.message, display.width(), line);
+  }
 
   void addPreview(uint8_t path_count, const char* from_name, const char* msg) {
     head = (head + 1) % MAX_UNREAD_MSGS;
+    browsing = 0;
+    revealed = false;
+    if (stored < MAX_UNREAD_MSGS) ++stored;
     if (num_unread < MAX_UNREAD_MSGS) num_unread++;
 
     auto p = &unread[head];
@@ -816,11 +846,12 @@ public:
     display.setCursor(0, 0);
     display.setTextSize(1);
     display.setColor(UIColor::corp_blue);
-    sprintf(tmp, "Unread: %d", num_unread);
+    if (browsing) snprintf(tmp, sizeof(tmp), "%d/%d", stored-browsing+1, stored);
+    else sprintf(tmp, "Unread: %d", num_unread);
     display.print(tmp);
 
     // Head stays at the latest arrival. Removing the oldest only changes the count.
-    auto p = &unread[(head + MAX_UNREAD_MSGS + 1 - num_unread) % MAX_UNREAD_MSGS];
+    auto p = &unread[(head + MAX_UNREAD_MSGS + 1 - (browsing ? browsing : num_unread)) % MAX_UNREAD_MSGS];
 
     int secs = _rtc->getCurrentTime() - p->timestamp;
     if (secs < 60) {
@@ -836,6 +867,10 @@ public:
     display.drawRect(0, 11, display.width(), 1);  // horiz line
 
     display.setColor(UIColor::secondary_txt);
+    if (prefs->ui_private && !revealed) {
+      display.drawTextCentered(display.width()/2, 28, "Press to reveal");
+      return 5000;
+    }
     char filtered_origin[sizeof(p->origin)];
     display.translateUTF8ToBlocks(filtered_origin, p->origin, sizeof(filtered_origin));
     display.drawTextEllipsized(0, 14, display.width(), filtered_origin);
@@ -845,7 +880,9 @@ public:
     display.translateUTF8ToBlocks(filtered_msg, p->msg, sizeof(filtered_msg));
     const int top = display.height() >= 120 ? 36 : 25;
     display.setTextSize(2);
-    if (!display.fitsLargePreview(filtered_msg, top)) display.setTextSize(1);
+    if (prefs->ui_font == 1 || (!display.fitsLargePreview(filtered_msg, top) && prefs->ui_font != 2)) {
+      display.setTextSize(1);
+    }
     display.setCursor(0, top);
     display.printWordWrap(filtered_msg, display.width());
 
@@ -854,6 +891,12 @@ public:
 
   bool handleInput(char c) override {
     if (c == KEY_NEXT || c == KEY_RIGHT) {
+      if (prefs->ui_private && !revealed) { revealed = true; return true; }
+      if (browsing) {
+        if (--browsing == 0) _task->gotoHomeScreen();
+        return true;
+      }
+      revealed = false;
       num_unread--;
       if (num_unread == 0) {
         _task->gotoHomeScreen();
@@ -861,13 +904,18 @@ public:
       return true;
     }
     if (c == KEY_ENTER) {
-      clearPreviews();
+      if (browsing) browsing = 0; else clearPreviews();
       _task->gotoHomeScreen();
       return true;
     }
     return false;
   }
 };
+
+void UITask::openHistory() {
+  if (static_cast<MsgPreviewScreen*>(msg_preview)->browse()) setCurrScreen(msg_preview);
+  else showAlert("No messages", 1500);
+}
 
 void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
                    BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date)
@@ -911,7 +959,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 
   splash = new SplashScreen(this, ver, build_date);
   home = new HomeScreen(this, &rtc_clock, sensors, node_prefs);
-  msg_preview = new MsgPreviewScreen(this, &rtc_clock);
+  msg_preview = new MsgPreviewScreen(this, &rtc_clock, node_prefs);
   setCurrScreen(splash);
 }
 
@@ -1087,21 +1135,30 @@ void UITask::renderSleepClock() {
   _next_refresh = millis() + 1000;
   const uint32_t now = rtc_clock.getCurrentTime();
   const uint32_t local = now + (int32_t)(_node_prefs->tz_offset * 3600.0f);
-  const uint32_t minute = local / 60;
+  const bool paper = _display->isEink();
+  const int step = paper && _node_prefs->ui_clock_step ? _node_prefs->ui_clock_step : 1;
+  const uint32_t minute = local / 60 / step * step;
   if (_sleeping && minute == _clockMinute) return;
   _sleeping = true;
   _clockMinute = minute;
+  auto preview = static_cast<MsgPreviewScreen*>(msg_preview);
+  preview->hide();
   char time[8] = "--:--";
-  if (now >= 1735689600UL) {
-    snprintf(time, sizeof(time), "%02u:%02u", minute / 60 % 24, minute % 60);
-  }
-  // Shift the clock each minute to spread OLED wear.
-  const int dx = _display->isEink() ? 0 : (int)(minute % 7) - 3;
-  const int dy = _display->isEink() ? 0 : (int)(minute % 17) - 8;
+  if (now >= 1735689600UL) snprintf(time, sizeof(time), "%02u:%02u", minute / 60 % 24, minute % 60);
+  const screen::Layout layout(_display->height(), paper);
+  const int dx = paper ? 0 : (int)(minute % 7) - 3;
+  const int dy = paper ? 0 : (int)(minute % 5) - 2;
+  char wifi[16] = {};
+#ifdef ENABLE_WIFI_INTERFACE
+  if (WiFi.status() == WL_CONNECTED) snprintf(wifi, sizeof(wifi), "%d dBm", WiFi.RSSI());
+  else strcpy(wifi, (WiFi.getMode() & WIFI_AP) ? "Setup" : "Offline");
+#endif
+  const bool dashboard = _node_prefs->ui_dashboard;
+  int pct = dashboard ? screen::battery(getBattMilliVolts(), BATT_MIN_MILLIVOLTS, BATT_MAX_MILLIVOLTS) : -1;
   _display->startFrame();
   _display->setColor(UIColor::primary_txt);
-  _display->setTextSize(3);
-  _display->drawTextCentered(_display->width()/2 + dx, _display->height()/2 - 12 + dy, time);
+  screen::drawClock(*_display, layout, paper, dx, dy, time, dashboard, pct, wifi, preview->unreadCount());
+  if (dashboard && paper) preview->dashboard(*_display, layout);
   _display->endFrame();
 }
 
@@ -1253,7 +1310,14 @@ void UITask::loop() {
   if (curr) curr->poll();
 
   // Changing the web setting while blanked should bring the clock back.
-  if (_idleOff && !_node_prefs->ui_auto_off_blank && !_display->isOn()) {
+  if (_display && (!_nightCheck || (int32_t)(millis() - _nightCheck) >= 0)) {
+    _nightCheck = millis() + 15000;
+    uint32_t now = rtc_clock.getCurrentTime();
+    int hour = now < 1735689600UL ? -1 : ((now + (int32_t)(_node_prefs->tz_offset * 3600)) / 3600) % 24;
+    _night = screen::night(hour, _node_prefs->ui_night_start, _node_prefs->ui_night_end);
+  }
+  if (_display && _idleOff && !_display->isOn() &&
+      (!_node_prefs->ui_auto_off_delay || (!_night && !_node_prefs->ui_auto_off_blank))) {
     _display->turnOn(_node_prefs->ui_max_partial);
   }
   if (_display != NULL && _display->isOn()) {
@@ -1274,7 +1338,8 @@ void UITask::loop() {
     if (board.isExternalPowered()) _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
 #endif
     const bool idle = _node_prefs->ui_auto_off_delay && (int32_t)(millis() - _auto_off) >= 0;
-    if (idle && _node_prefs->ui_auto_off_blank) {
+    if (idle && (_night || _node_prefs->ui_auto_off_blank)) {
+      static_cast<MsgPreviewScreen*>(msg_preview)->hide();
       _idleOff = true;
       _sleeping = false;
       _display->turnOff(true);

@@ -217,8 +217,17 @@ uint16_t E213Display::getTextWidth(const char *str) {
 
 void E213Display::endFrame() {
   uint32_t crc = display_crc.finalize();
-  if (crc != last_display_crc_value) {
-    display->update();
+  if (full || crc != last_display_crc_value) {
+    if (full || (limit && partial >= limit)) {
+      display->fastmodeOff();
+      display->update();
+      display->fastmodeOn();
+      full = false;
+      partial = 0;
+    } else {
+      display->update();
+      ++partial;
+    }
     last_display_crc_value = crc;
   }
 }

@@ -58,6 +58,8 @@ class UITask : public AbstractUITask {
 #ifdef PIN_VIBRATION
   GenericVibration vibration;
 #endif
+  uint32_t _nightCheck = 0;
+  bool _night = false;
   bool _idleOff = false;
   bool _sleeping = false;
   bool _inverted = false;
@@ -117,6 +119,14 @@ public:
   void gotoHomeScreen() { setCurrScreen(home); }
   void showAlert(const char* text, int duration_millis);
   int  getMsgCount() const { return _msgcount; }
+  void openHistory();
+  bool isPaper() const { return _display && _display->isEink(); }
+  void settingsChanged() {
+    _nightCheck = _next_refresh = 0;
+    _sleeping = false;
+    if (_display) _display->setMaxPartialRefresh(_node_prefs->ui_max_partial);
+    _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
+  }
   bool hasDisplay() const { return _display != NULL; }
   bool isButtonPressed() const;
 #if UI_HAS_JOYSTICK

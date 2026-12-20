@@ -459,6 +459,12 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
 #if defined(FARSCAPE_WEB)
   if (txt_type == TXT_TYPE_PLAIN) {
     farscape.recordIncomingDirect(from.id.pub_key, from.name, sender_timestamp, text);
+    if (away.to[0] && !away.due && strncmp(text, "[Auto] ", 7) != 0) {
+      uint8_t key[PUB_KEY_SIZE];
+      if (mesh::Utils::fromHex(key, PUB_KEY_SIZE, away.to + 1) && !memcmp(key, from.id.pub_key, PUB_KEY_SIZE))
+        away.due = 1;  // one reply, sent outside the receive callback
+    }
+    farscape.reception(_radio->getLastRSSI(), _radio->getLastSNR(), pkt->isRouteFlood() ? pkt->getPathHashCount() : 255);
   } else if (txt_type == TXT_TYPE_SIGNED_PLAIN && extra_len >= 4) {
     // a room server post: the author is identified by a 4-byte key prefix
     ContactInfo* author = lookupContactByPubKey(extra, 4);
@@ -469,6 +475,7 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
       mesh::Utils::toHex(author_name, extra, 4);
     }
     farscape.recordIncomingDirect(from.id.pub_key, author_name, sender_timestamp, text);
+    farscape.reception(_radio->getLastRSSI(), _radio->getLastSNR(), pkt->isRouteFlood() ? pkt->getPathHashCount() : 255);
   }
 #endif
 
@@ -605,6 +612,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
 #if defined(FARSCAPE_WEB)
   if (channel_idx < MAX_GROUP_CHANNELS) {
     farscape.recordIncomingChannel(channel_idx, timestamp, text);
+    farscape.reception(_radio->getLastRSSI(), _radio->getLastSNR(), pkt->isRouteFlood() ? pkt->getPathHashCount() : 255);
   }
 #endif
 
@@ -2342,7 +2350,14 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     if (tz < -12 || tz > 14) {
       strcpy(reply, "Error, must be from -12 to +14");
     } else {
+#ifdef FARSCAPE_WEB
+      if (!farscape.saveTimeZone((int)roundf(tz * 60))) {
+        strcpy(reply, "Err - cannot save time zone");
+        return true;
+      }
+#else
       _prefs.tz_offset = tz;
+#endif
       savePrefs();
       strcpy(reply, "OK");
     }
@@ -2702,6 +2717,11 @@ void MyMesh::loop() {
 
 #if defined(FARSCAPE_WEB)
   farscape.loop();
+  if (rollback_at && (int32_t)(millis() - rollback_at) >= 0) board.reboot();
+  if ((int32_t)(millis() - next_send_check) >= 0) {
+    next_send_check = millis() + 1000;
+    runPlannedSends();
+  }
 #endif
 #if defined(FARSCAPE_WEB) && defined(FARSCAPE_MQTT_BRIDGE)
   bridge.loop(farscape.isStationUp());

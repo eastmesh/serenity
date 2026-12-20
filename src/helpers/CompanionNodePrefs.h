@@ -75,6 +75,8 @@ public:
   #ifndef EINK_MAX_PARTIAL_REFRESH
     #define EINK_MAX_PARTIAL_REFRESH 0
   #endif
+  uint8_t ui_font = 0, ui_private = 0, ui_night_start = 0, ui_night_end = 0;
+  uint8_t ui_clock_step = 1, ui_dashboard = 1;
   uint8_t ui_invert = 0;
   uint8_t ui_show_clock = UI_SHOW_CLOCK;
   uint32_t ui_auto_off_delay = AUTO_OFF_MILLIS / 1000;
@@ -275,6 +277,12 @@ private:
     def("nd_name", _parent->ui_nd_name);
     def("gps_act", _parent->ui_gps_action);
     def("invert", _parent->ui_invert);
+    def("font", _parent->ui_font);
+    def("private", _parent->ui_private);
+    def("night_from", _parent->ui_night_start);
+    def("night_to", _parent->ui_night_end);
+    def("clock_step", _parent->ui_clock_step);
+    def("dashboard", _parent->ui_dashboard);
     }
   public:
     UI_Prefs(NodePrefs* parent) : _parent(parent) {}

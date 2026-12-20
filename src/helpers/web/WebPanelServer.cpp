@@ -17,6 +17,7 @@
 
 #include "CaptivePortal.h"
 #include "EastMeshFavicon.h"
+#include "Recovery.h"
 
 // The Farscape companion's pages, served over plain HTTP on port 80. Without TLS there is
 // no ~40 KB session to fit in internal RAM, which leaves that RAM for message history.
@@ -260,6 +261,8 @@ bool WebPanelServer::start() {
   }
 
   httpd_uri_t index_uri = {.uri = "/", .method = HTTP_GET, .handler = &WebPanelServer::handleIndex, .user_ctx = &_route_context};
+  httpd_uri_t wordmark_uri = {.uri = "/serenity.svg", .method = HTTP_GET, .handler = &WebPanelServer::handleWordmark, .user_ctx = &_route_context};
+  httpd_register_uri_handler(_server, &wordmark_uri);
   httpd_uri_t favicon_uri = {.uri = "/favicon.ico", .method = HTTP_GET, .handler = &WebPanelServer::handleFavicon, .user_ctx = &_route_context};
   httpd_uri_t app_uri = {.uri = "/app", .method = HTTP_GET, .handler = &WebPanelServer::handleApp, .user_ctx = &_route_context};
   httpd_uri_t login_uri = {.uri = "/login", .method = HTTP_POST, .handler = &WebPanelServer::handleLogin, .user_ctx = &_route_context};
@@ -464,6 +467,13 @@ bool WebPanelServer::answerPortalRequest(httpd_req_t* req, esp_err_t* rc) {
   return true;
 }
 
+esp_err_t WebPanelServer::handleWordmark(httpd_req_t* req) {
+  httpd_resp_set_type(req, "image/svg+xml");
+  httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+  markCloseAfterSend(req);
+  return finishAndClose(req, sendGzipPage(req, kWordmarkGz, kWordmarkGzLen));
+}
+
 esp_err_t WebPanelServer::handleFavicon(httpd_req_t* req) {
   httpd_resp_set_type(req, "image/png");
   httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
@@ -645,6 +655,7 @@ esp_err_t WebPanelServer::handleFirmwareUpdate(httpd_req_t* req) {
     return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Firmware update failed");
   }
 
+  recovery::remember();
   ctx->self->noteActivity();
   httpd_resp_set_type(req, "text/plain; charset=utf-8");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");

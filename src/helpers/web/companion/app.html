@@ -175,22 +175,22 @@ nav button[aria-pressed=true]{background:var(--active)}
 @media (pointer:coarse), (max-width:720px){
   input,textarea,select,.sheet textarea{font-size:16px}
 }
+#preview{margin:0 auto 16px;background:#111;color:#fff;border:5px solid #47515b;border-radius:9px;width:232px;max-width:100%;height:122px;font:14px monospace;display:flex;flex-direction:column;align-items:center;justify-content:space-around}
+.night-times{display:inline-flex;align-items:center;gap:6px}
+#preview.paper{height:177px}#preview.light{background:white;color:black}#pvTime{font-size:38px}#pvMsg{white-space:pre;text-align:center}
+#traffic{display:flex;align-items:end;height:72px;gap:3px;margin-bottom:8px}
+#traffic span{flex:1;background:var(--accent);border-radius:3px 3px 0 0}
+#health{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
+#health span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+#displayForm{margin-top:16px}#displayForm select{min-width:65px}
+.brand{display:block;width:100%;height:auto;filter:invert(1)}
+@media (prefers-color-scheme:light){.brand{filter:none}}
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <header>
-    <span class="wordmark" style="width: min(28vw, 144px)"><svg role="img" aria-label="Serenity" style="display:block;width:100%;height:auto" viewBox="0 0 805 90" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square">
-  <title>Serenity</title>
-  <path transform="translate(18 4)" d="M80 20V14L68 2H14L2 14V29L14 41H68L80 53V68L68 80H14L2 68V62M-12 41H94"/>
-  <path transform="translate(129 4)" d="M79 2H2V29L14 41H79M14 41L2 53V80H79"/>
-  <path transform="translate(240 4)" d="M2 80V2H66L79 15V28L66 41H2M66 41L79 54V80"/>
-  <path transform="translate(351 4)" d="M79 2H2V29L14 41H79M14 41L2 53V80H79"/>
-  <path transform="translate(462 4)" d="M2 80V2H10L71 80H79V2"/>
-  <path transform="translate(573 4)" d="M3 2V80"/>
-  <path transform="translate(607 4)" d="M2 2H80M41 2V80"/>
-  <path transform="translate(718 4)" d="M2 2V14L30 42H52L80 14V2M41 42V80"/>
-</svg></span>
+    <span class="wordmark" style="width: min(28vw, 144px)"><img class="brand" src="/serenity.svg" width="805" height="90" alt="Serenity"></span>
     <span class="node" id="node"></span>
     <span class="pill" id="netpill">Connecting…</span>
     <span class="spacer"></span>
@@ -201,6 +201,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       <button id="tabSettings" aria-pressed="false" title="Settings">⚙<span class="label"> Settings</span><span id="fwBadge" hidden title="Update available" style="color:var(--accent)"> ●</span></button>
     </nav>
   </header>
+  <div id="lowBanner" class="warn" role="status" style="text-align:center" hidden></div>
   <div class="movedbar" id="movedbar" role="status"><span class="text" id="movedText"></span><button id="movedCopy">Copy address</button><button id="movedClose" aria-label="Hide">✕</button></div>
 
   <div class="main" id="chats">
@@ -271,14 +272,59 @@ nav button[aria-pressed=true]{background:var(--active)}
         <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button id="saveName">Save</button></div>
         <div class="note" id="radioInfo"></div>
         <div class="row" style="margin-top:10px"><button id="advertZero">Send advert (nearby)</button><button id="advertFlood">Send advert (flood)</button></div>
-        <div id="screenOptions" hidden>
+        <div class="out-line" id="deviceOut"></div>
+      </section>
+      <section id="displayPanel" hidden>
+        <h3>Display</h3>
+        <div id="screenOptions">
+          <div id="preview" role="img" aria-label="Approximate idle screen preview">
+            <div id="pvStatus">82%　　　 −62 dBm</div><strong id="pvTime">12:34</strong>
+            <div id="pvCount">3 unread</div><div id="pvMsg"></div>
+          </div>
           <div class="row"><label for="screenOff">When idle</label>
             <select id="screenOff"><option value="0">Show clock</option><option value="1">Turn screen off</option></select>
           </div>
           <div class="row"><label class="check"><input type="checkbox" id="screenInvert"> Invert device display</label></div>
-          <div class="note">The clock keeps the display active. Turning it off clears e-ink screens first.</div>
+          <p class="note">These two controls apply immediately. Turning off clears e-ink first.</p>
+          <form id="displayForm">
+            <div class="row"><label for="timeout">Idle timeout</label><select id="timeout"></select></div>
+            <div class="row"><label for="font">Message size</label><select id="font"></select></div>
+            <div class="row"><label class="check"><input type="checkbox" id="dashboard"> Battery, Wi-Fi and unread messages</label></div>
+            <div class="row"><label class="check"><input type="checkbox" id="privacy"> Hide previews until I press a button</label></div>
+            <div class="row"><label for="start">Dark when idle</label><span class="night-times"><select id="start"></select> to <select id="end" aria-label="End of night"></select></span></div>
+            <p class="note">Use the same hour twice to disable night mode. Times follow the radio’s time zone.</p>
+            <div id="paperOptions" hidden>
+              <div class="row"><label for="step">Clock interval (minutes)</label><input id="step" type="number" min="1" max="60" required></div>
+              <div class="row"><label for="partial">Partial updates per full refresh</label><input id="partial" type="number" min="0" max="255" required></div>
+              <p class="note">Zero disables periodic full refreshes. Longer clock intervals save power.</p>
+            </div>
+            <button class="primary">Save display</button>
+          </form>
+          <div class="out-line" id="displayOut" role="status"></div>
         </div>
-        <div class="out-line" id="deviceOut"></div>
+      </section>
+      <section>
+        <h3>Radio health</h3>
+        <div id="health"></div>
+        <h4>Messages in the last 24 hours</h4>
+        <div id="traffic" role="img"></div>
+        <p id="trafficNote" class="note"></p>
+        <div class="row"><label for="dmTone">Direct message sound</label><select id="dmTone"></select></div>
+        <div class="row"><label for="chTone">Channel sound</label><select id="chTone"></select></div>
+        <div class="row"><label for="low">Low battery alert</label><select id="low"></select></div>
+        <p class="note">Alerts play in this browser after interaction. Battery levels are estimated.</p>
+      </section>
+      <section>
+        <h3>Scheduled sends and replies</h3>
+        <p class="note">Use a chat’s options to schedule a message or set a one-time reply. Pending entries clear on restart.</p>
+        <div id="jobs"></div><div id="jobOut" class="out-line"></div>
+      </section>
+      <section>
+        <h3>Backup and restore</h3>
+        <p class="note">Save your public contacts, browser groups, pins, alert preferences and display settings. The file contains names and public keys. It excludes messages, credentials, channel secrets and the radio identity.</p>
+        <div class="row"><button id="exportPrefs">Download backup</button><button id="pickBackup">Restore backup</button></div>
+        <input id="backupFile" type="file" accept=".json" hidden>
+        <div id="backupOut" class="out-line" role="status"></div>
       </section>
       <section>
         <h3>Radio</h3>
@@ -349,6 +395,7 @@ nav button[aria-pressed=true]{background:var(--active)}
         <p class="note" id="fwStatus" role="status"></p>
         <div class="row"><button id="fwCheck" disabled>Check for updates</button><a id="fwNotes" hidden target="_blank" rel="noopener noreferrer">Release notes</a></div>
         <button class="primary" id="fwInstall" hidden>Download and install</button>
+        <button id="rollback" hidden>Return to previous firmware</button>
         <h4>Manual upload</h4>
         <div class="row" style="margin-top:8px"><input type="file" id="fwFile" accept=".bin"><button id="fwUpload" disabled>Install</button></div>
         <p class="note">Use the <b>firmware.bin</b> for this board (not the merged file). The device restarts when it's done.</p>
@@ -560,7 +607,9 @@ nav button[aria-pressed=true]{background:var(--active)}
     return apiJson("state").then(function (s) {
       online = true;
       var firstState = !state;
+      var zoneChanged = state && state.tz !== s.tz;
       state = s;
+      if(zoneChanged && current)renderMessages();
       if (firstState) initFirmware();
       $("node").textContent = s.name;
       $("savePwd").textContent = s.passwordRequired ? "Change password" : "Set password";
@@ -612,7 +661,7 @@ nav button[aria-pressed=true]{background:var(--active)}
         store.cursor = 0;
         if (since !== 0) { polling = false; return poll(); }
       }
-      var changed = false, removed = false;
+      var changed = false, removed = false, sound = 0;
       r.items.forEach(function (it) {
         var id = r.boot + ":" + it.seq;
         var m = byId[id];
@@ -622,11 +671,13 @@ nav button[aria-pressed=true]{background:var(--active)}
           return;
         }
         if (m) {
-          if (m.st !== it.st) { m.st = it.st; changed = true; }
+          if (m.st !== it.st) { m.st = it.st; m.delivered=it.delivered; changed = true; }
           return;
         }
         m = { id: id, n: ++store.n, ts: it.ts, out: it.out, st: it.st, name: it.name, text: it.text, at: Date.now() };
         if (it.ch != null) m.ch = it.ch; else m.peer = it.peer;
+        m.received=it.received;m.rssi=it.rssi;m.snr=it.snr;m.hops=it.hops;m.delivered=it.delivered;
+        if (caughtUp && !m.out) sound = (m.ch!=null ? prefs.chTone : prefs.dmTone) || sound;
         store.msgs.push(m);
         byId[id] = m;
         changed = true;
@@ -634,7 +685,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       // Compact once per batch when another client clears a long conversation.
       if (removed) store.msgs = store.msgs.filter(function (m) { return byId[m.id] === m; });
       store.cursor = r.cursor;
-      if (changed) { persist(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
+      if (changed) { persist(); if(state)health(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
       // channels or settings changed by a MeshCore app, the device's screen or another browser
       if (state && r.cfg != null && r.cfg !== state.cfg) { state.cfg = r.cfg; loadState(); }
       // contacts added, removed or changed (renamed, a favourite, a new route or advert) in an app or on the radio
@@ -644,7 +695,9 @@ nav button[aria-pressed=true]{background:var(--active)}
       if (r.rd != null && r.rd !== devReadRev) { devReadRev = r.rd; loadReads(); }
       setPill();
       polling = false;
+      if(sound)tone(sound);
       if (r.more) return poll();
+      caughtUp=true;
     }).catch(function () { polling = false; online = false; setPill(); });
   }
 
@@ -683,9 +736,10 @@ nav button[aria-pressed=true]{background:var(--active)}
     var age = Date.now() / 1000 - ts;
     return age < 3600 ? "recent" : age < 86400 ? "today" : "old";
   }
+  function radioDate(ts){return new Date((ts+((state&&state.tz)||0)*60)*1000);}
   function shortTime(ts) {
-    var d = new Date(ts * 1000);
-    return d.toDateString() === new Date().toDateString() ? fmtTime(ts) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    var d = radioDate(ts);
+    return d.toUTCString().slice(0,16) === radioDate(Date.now()/1000).toUTCString().slice(0,16) ? fmtTime(ts) : d.toLocaleDateString(undefined, { timeZone:"UTC", day: "numeric", month: "short" });
   }
   function preview(m) {
     var text = m.text.replace(/\s+/g, " ");
@@ -745,6 +799,16 @@ nav button[aria-pressed=true]{background:var(--active)}
     var lastN = function (key) { var c = byKey[key]; return c && c.last ? c.last.n : 0; };
     var sections = [];
 
+    var pinned = prefs.pins.filter(function(k){return match(convTitle(k));}).map(function(k){return convRow(conv(k),{});});
+    if (pinned.length) sections.push(sideSection("pins","Pinned",pinned,"",true));
+    if (q) {
+      var hits=store.msgs.filter(function(m){return match(m.text);}).slice(-80).reverse();
+      if(hits.length)sections.push(sideSection("matches","Messages",hits.map(function(m){
+        var k=convKey(m), row=el("button","conv",convTitle(k)+" · "+preview(m));
+        row.onclick=function(){openConversation(k);var item=$("msgs").querySelector('[data-n="'+m.n+'"]');if(item){item.scrollIntoView({block:"center"});item.classList.add("open");}};
+        return row;
+      }),"",true));
+    }
     var recent = all.filter(function (c) { return c.last && match(convTitle(c.key)); }).slice(0, RECENT_MAX);
     sections.push(sideSection("recent", "Recent chats", recent.map(function (c) {
       return convRow(c, { time: shortTime(msgTs(c.last)), sub: preview(c.last) });
@@ -758,10 +822,10 @@ nav button[aria-pressed=true]{background:var(--active)}
     [["dms", "DMs", 1, "companions"], ["rooms", "Rooms", 3, "rooms"]].forEach(function (s) {
       var list = contactList.filter(function (ct) { return ct.type === s[2] && (match(ct.name) || (q && ct.key.indexOf(q) === 0)); });
       list.sort(function (a, b) {
-        return (b.fav - a.fav) || (lastN("d:" + b.key) - lastN("d:" + a.key)) || ((b.heard || 0) - (a.heard || 0)) || a.name.localeCompare(b.name);
+        return (+favourite(b) - +favourite(a)) || (lastN("d:" + b.key) - lastN("d:" + a.key)) || ((b.heard || 0) - (a.heard || 0)) || a.name.localeCompare(b.name);
       });
       sections.push(sideSection(s[0], s[1], list.map(function (ct) {
-        return convRow(conv("d:" + ct.key), { fav: ct.fav, sub: contactSub(ct), dot: freshness(ct.heard) });
+        return convRow(conv("d:" + ct.key), { fav: favourite(ct), sub: contactSub(ct), dot: freshness(ct.heard) });
       }), q ? "No " + s[3] + " match." : contactList.length ? "No " + s[3] + " on the radio." : "No contacts yet. Send an advert from Settings so others can find you.", !!q));
     });
 
@@ -816,15 +880,15 @@ nav button[aria-pressed=true]{background:var(--active)}
     $("convMenuBtn").classList.remove("hidden");
   }
   function fmtTime(ts) {
-    var d = new Date(ts * 1000);
-    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    var d = radioDate(ts);
+    return ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2);
   }
   function fmtDay(ts) {
-    var d = new Date(ts * 1000), today = new Date();
-    if (d.toDateString() === today.toDateString()) return "Today";
+    var d = radioDate(ts), today = radioDate(Date.now()/1000);
+    if (d.toUTCString().slice(0,16) === today.toUTCString().slice(0,16)) return "Today";
     var y = new Date(today.getTime() - 86400000);
-    if (d.toDateString() === y.toDateString()) return "Yesterday";
-    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+    if (d.toUTCString().slice(0,16) === y.toUTCString().slice(0,16)) return "Yesterday";
+    return d.toLocaleDateString(undefined, { timeZone:"UTC", weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() === today.getUTCFullYear() ? undefined : "numeric" });
   }
   function textWithMentions(parent, text) {
     var re = /@\[([^\]]{1,32})\]/g, last = 0, m;
@@ -848,6 +912,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       var day = fmtDay(ts);
       if (day !== lastDay) { box.appendChild(el("div", "day", day)); lastDay = day; }
       var b = el("div", "msg" + (m.out ? " out" : ""));
+      b.dataset.n=m.n;
       if (!m.out && m.name) {
         b.style.setProperty("--sender", senderColour(m.name));
         if (isChannel || (contacts[current.slice(2)] || {}).type === 3) b.appendChild(el("div", "who", m.name));
@@ -858,6 +923,9 @@ nav button[aria-pressed=true]{background:var(--active)}
       var meta = el("div", "meta", fmtTime(ts));
       if (m.st === "failed") meta.appendChild(el("span", "bad", " · Failed"));
       else if (m.st === "unconfirmed") meta.appendChild(el("span", "warn", " · Not confirmed"));
+      else if (m.st==="delivered") meta.appendChild(el("span","ok"," · Delivered"+(m.delivered?" "+fmtTime(m.delivered):"")));
+      else if (m.st==="pending") meta.appendChild(el("span",""," · Awaiting receipt"));
+      else if (m.out) meta.appendChild(el("span",""," · Sent"));
       b.appendChild(meta);
       var actions = el("div", "actions");
       if (!m.out && m.name) {
@@ -866,6 +934,15 @@ nav button[aria-pressed=true]{background:var(--active)}
         reply.addEventListener("click", function (e) { e.stopPropagation(); insertText("@[" + m.name + "] "); });
         actions.appendChild(reply);
       }
+      sheetButton(actions,"Details","",function(e){
+        e.stopPropagation();
+        openSheet("Message details",fmtDay(ts)+" · "+fmtTime(ts),function(box){
+          var line=m.out?(m.st || "Sent without receipt"):(m.rssi==null?"No radio sample":(m.hops<0?"Direct route":m.hops+" hops")+" · RSSI "+m.rssi+" dBm · SNR "+m.snr+" dB");
+          var when=m.out?m.delivered:m.received;
+          if(when)line+=(m.out?" · Delivered ":" · Received ")+fmtDay(when)+" "+fmtTime(when);
+          box.appendChild(el("p","",line));sheetButton(box,"Close","",closeSheet);
+        });
+      });
       var copy = el("button", "", "Copy");
       copy.type = "button";
       copy.addEventListener("click", function (e) { e.stopPropagation(); copyText(m.text); b.classList.remove("open"); });
@@ -1126,6 +1203,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     openSheet(title, sub, function (box) {
       var st = el("div", "stack");
       box.appendChild(st);
+      conversationTools(st,key,ct,chattable);
       if (chattable && key !== current) sheetButton(st, "Open chat", "", function () { closeSheet(); openConversation(key); });
       if (hasHistory) sheetButton(st, "Delete message history", "danger", function () { closeSheet(); deleteHistory(key, title); });
       if (isChannel) sheetButton(st, "Remove channel", "danger", function () { closeSheet(); removeChannel(key); });
@@ -1352,14 +1430,14 @@ nav button[aria-pressed=true]{background:var(--active)}
     var box = $("contactList");
     box.textContent = "";
     var list = contactList.filter(function (c) {
-      return (!type || String(c.type) === type) && (!q || c.name.toLowerCase().indexOf(q) >= 0 || c.key.indexOf(q) === 0);
-    }).sort(function (a, b) { return (b.fav - a.fav) || (b.heard - a.heard); });
+      return (!type || String(c.type) === type) && (!q || groupName(c.key).toLowerCase().indexOf(q)>=0 || c.name.toLowerCase().indexOf(q) >= 0 || c.key.indexOf(q) === 0);
+    }).sort(function (a, b) { return (+favourite(b) - +favourite(a)) || (b.heard - a.heard); });
     list.forEach(function (c) {
       var row = el("div", "contact");
       var badge = el("span", "badge", c.name.charAt(0).toUpperCase());
       badge.style.cssText = "flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#0d1215;background:" + senderColour(c.name);
       var info = el("div", "info");
-      info.appendChild(el("div", "title", (c.fav ? "★ " : "") + c.name));
+      info.appendChild(el("div", "title", (favourite(c) ? "★ " : "") + c.name + (groupName(c.key) ? " · "+groupName(c.key) : "")));
       info.appendChild(el("div", "preview", (TYPES[c.type] || "Node") + " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard)));
       row.appendChild(badge);
       row.appendChild(info);
@@ -1480,6 +1558,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       $("screenOff").value = String(state.screenOff);
       $("screenInvert").checked = !!state.screenInvert;
     }
+    fillDisplay(); health();
     if (document.activeElement !== $("setName")) $("setName").value = state.name;
     var r = state.radio;
     renderRadio(r);
@@ -1619,7 +1698,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   var screenSaving = false;
   function saveScreen(key, value) {
     screenSaving = $("screenOff").disabled = $("screenInvert").disabled = true;
-    show("deviceOut", cli("set ui." + key + " " + value).then(function (reply) {
+    show("displayOut", cli("set ui." + key + " " + value).then(function (reply) {
       if (!/^> now /.test(reply)) throw new Error(reply);
       return "Display setting saved.";
     })).catch(function () {}).then(function () {
@@ -1955,7 +2034,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var frag = document.createDocumentFragment();
 
     // grid lines, shared by the ruler and every row
-    var step = tickStep(pps), off = -new Date(start * 1000).getTimezoneOffset() * 60;
+    var step = tickStep(pps), off = ((state&&state.tz)||0)*60;
     var ticks = [];
     for (var t = Math.ceil((start + off) / step) * step - off; t < end; t += step) ticks.push(t);
     function grid(lane, labels) {
@@ -1963,9 +2042,9 @@ nav button[aria-pressed=true]{background:var(--active)}
         var x = Math.round((t - start) * pps);
         lane.appendChild(el("div", "tl-tick")).style.left = x + "px";
         if (!labels) return;
-        var d = new Date(t * 1000), midnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
-        var text = midnight ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
-          : two(d.getHours()) + ":" + two(d.getMinutes()) + (step < 60 ? ":" + two(d.getSeconds()) : "");
+        var d = radioDate(t), midnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
+        var text = midnight ? d.toLocaleDateString(undefined, { timeZone:"UTC", weekday: "short", day: "numeric", month: "short" })
+          : two(d.getUTCHours()) + ":" + two(d.getUTCMinutes()) + (step < 60 ? ":" + two(d.getUTCSeconds()) : "");
         var l = lane.appendChild(el("div", "tl-label" + (midnight ? " day" : ""), text));
         l.style.left = x + "px";
       });
@@ -2163,6 +2242,219 @@ nav button[aria-pressed=true]{background:var(--active)}
   function fitHeight() { $("app").style.setProperty("--vh", window.innerHeight + "px"); }
   window.addEventListener("resize", fitHeight);
   fitHeight();
+
+  // Local preferences never include a radio password or channel secret.
+  var prefs = store.preferences || {pins:[], groups:{}, stars:[], dmTone:0, chTone:0, low:0};
+  function saveLocal() { store.preferences = prefs; persist(); renderConversations(); renderContacts(); }
+  function choices(id, rows) {
+    $(id).textContent = "";
+    rows.forEach(function (r) { $(id).add(new Option(r[1], String(r[0]))); });
+  }
+  var hours = [];
+  for (var hour=0;hour<24;hour++) hours.push([hour, ("0"+hour).slice(-2)+":00"]);
+  choices("start",hours); choices("end",hours);
+  var fields = ["timeout","font","privacy","start","end","dashboard","step","partial"];
+  var displayDirty = false;
+  function displayValues() {
+    var v = {};
+    fields.forEach(function (id) { var x=$(id); v[id] = x.type==="checkbox" ? +x.checked : +x.value; });
+    return v;
+  }
+  function previewScreen() {
+    var v=displayValues(), hour=radioDate(Date.now()/1000).getUTCHours();
+    var night=v.start!==v.end && (v.start<v.end ? hour>=v.start && hour<v.end : hour>=v.start || hour<v.end);
+    var off=$("screenOff").value==="1" || night;
+    var pv=$("preview"), paper=!!state.paper;
+    pv.className = (paper ? "paper " : "") + (paper !== $("screenInvert").checked ? "light" : "");
+    $("pvStatus").hidden=$("pvCount").hidden=off || !v.dashboard;
+    $("pvTime").textContent=off ? "" : fmtTime(Date.now()/1000);
+    $("pvMsg").textContent=paper && !off && v.dashboard && !v.privacy ? "Alex · Public\nSee you soon" : "";
+    $("pvMsg").style.fontSize = v.font===2 ? "18px" : v.font===1 ? "12px" : "15px";
+  }
+  function fillDisplay() {
+    $("displayPanel").hidden = !state.display;
+    if (!state.display) return;
+    if (!displayDirty) {
+      var times = [30,60,120,300,600,0];
+      if (times.indexOf(state.display[0])<0) times.unshift(state.display[0]);
+      choices("timeout", times.map(function (t) { return [t,t ? t+" seconds" : "Never"]; }));
+      choices("font",(state.deck ? ["Normal","Large","Extra large"] : ["Automatic","Small","Large"]).map(function (s,i){return [i,s];}));
+      fields.forEach(function (id,i) {
+        var x=$(id);
+        if (x.type==="checkbox") x.checked=!!state.display[i]; else x.value=state.display[i];
+      });
+    }
+    $("paperOptions").hidden=!state.paper;
+    previewScreen();
+  }
+  $("displayForm").oninput=function(){displayDirty=true;previewScreen();};
+  $("screenOptions").onchange=previewScreen;
+  $("displayForm").onsubmit=function(e){
+    e.preventDefault();
+    show("displayOut",apiJson("display",displayValues(),"").then(function(){
+      displayDirty=false;return loadState().then(function(){return "Display saved.";});
+    })).catch(function(){});
+  };
+  var audioCtx, alerted=false, caughtUp=false;
+  function unlockAudio(){
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      try { audioCtx=new (window.AudioContext||window.webkitAudioContext)(); } catch(e){}
+    }
+    if (audioCtx && audioCtx.state==="suspended") audioCtx.resume().catch(function(){});
+  }
+  function tone(t) {
+    if (!audioCtx || !t || audioCtx.state!=="running") return;
+    var f=[0,523,784,1046][t], o=audioCtx.createOscillator(), g=audioCtx.createGain(), now=audioCtx.currentTime;
+    o.frequency.value=f; g.gain.setValueAtTime(.085,now);g.gain.exponentialRampToValueAtTime(.001,now+.32);
+    o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(now+.33);
+  }
+  document.addEventListener("click",function(){if(prefs.low||prefs.dmTone||prefs.chTone) unlockAudio();});
+  ["dmTone","chTone","low"].forEach(function(id){
+    choices(id,id==="low" ? [[0,"Off"],[10,"10%"],[20,"20%"],[30,"30%"]] : [[0,"Silent"],[1,"Low"],[2,"Mid"],[3,"High"]]);
+    $(id).value=prefs[id];
+    $(id).onchange=function(){prefs[id]=+this.value;saveLocal();unlockAudio();tone(id==="low"?1:prefs[id]);};
+  });
+  function traffic() {
+    var a=new Array(24).fill(0), now=Date.now()/1000, total=0;
+    store.msgs.forEach(function(m){var i=23-Math.floor((now-msgTs(m))/3600); if(i>=0&&i<24){a[i]++;total++;}});
+    var peak=Math.max.apply(null,a)||1;
+    $("traffic").textContent="";
+    a.forEach(function(n,i){
+      var bar=el("span");bar.style.height=(n?Math.max(4,100*n/peak):1)+"%";
+      bar.title=(23-i)+" hours ago · "+n;$("traffic").appendChild(bar);
+    });
+    $("traffic").setAttribute("aria-label","Hourly counts, oldest first: "+a.join(", "));
+    $("trafficNote").textContent=total+" messages in browser history · hourly totals, newest at right";
+  }
+  function health(){
+    if(state.battery==null)return;
+    var low=prefs.low && state.battery>=0 && state.battery<=prefs.low;
+    if(low&&!alerted)tone(1);
+    alerted=!!low;
+    $("lowBanner").hidden=!low;$("lowBanner").textContent="Low radio battery · "+state.battery+"%";
+    var rx=store.msgs.filter(function(m){return m.rssi!=null;}).pop();
+    $("health").textContent="";
+    [["Battery",state.battery<0?"Unavailable":state.battery+"% · "+state.mv+" mV"],
+     ["Uptime",Math.floor(state.uptime/3600)+" h "+Math.floor(state.uptime/60%60)+" min"],
+     ["Free storage",Math.floor(state.storage/1024)+" KiB"],["Free memory",Math.floor(state.heap/1024)+" KiB"],
+     ["Wi-Fi",state.signal?state.signal+" dBm":"Offline"],["Noise floor",state.noise+" dBm"],
+     ["Last reception",rx?rx.rssi+" dBm RSSI · "+rx.snr+" dB SNR":"No sample"]].forEach(function(r){
+       $("health").appendChild(el("span","note",r[0]));$("health").appendChild(el("span","",r[1]));
+     });
+    traffic();
+    $("rollback").hidden=!state.rollback;
+    $("jobs").textContent="";
+    (state.jobs||[]).forEach(function(job){
+      var row=el("div","row"), key=job[1][0]+":"+job[1].slice(1);
+      row.appendChild(el("span","",convTitle(key)+" · "+(job[0]===3?"Next direct message":fmtDay(job[2])+" "+fmtTime(job[2]))));
+      sheetButton(row,"Cancel","",function(){show("jobOut",apiJson("cancel",{slot:job[0]},"").then(loadState).then(function(){return "Cancelled.";})).catch(function(){});});
+      $("jobs").appendChild(row);
+    });
+    if(state.lastSend)$("jobs").appendChild(el("p","note",state.lastSend));
+  }
+  $("rollback").onclick=function(){
+    if(fwBusy || !confirm("Restart with the previous firmware? Back up settings first. Older versions may not understand newer settings."))return;
+    fwBusy=true;fwButtons();
+    apiJson("rollback",{},state.build).then(reconnectFirmware).catch(function(e){fwError(e.message);});
+  };
+  function plan(key,automatic) {
+    openSheet(automatic?"Reply once":"Schedule message",convTitle(key)+" · pending entries clear on restart",function(box){
+      var mins=el("input"), text=el("textarea"), out=el("div","out-line");
+      if(!automatic){
+        mins.type="number";mins.min=1;mins.max=10080;mins.value=15;
+        var label=el("label","","Send after this many minutes ");label.appendChild(mins);box.appendChild(label);
+      } else box.appendChild(el("p","note","Replies to the next direct message from this contact with an [Auto] prefix."));
+      text.rows=3;text.placeholder="Message";text.style.width="100%";box.appendChild(text);
+      box.appendChild(out);
+      sheetButton(box,automatic?"Enable one reply":"Schedule","primary",function(){
+        var delay=Number(mins.value)*60, msg=text.value.trim(), button=this;
+        if(!msg || bytes(msg)+(automatic?7:0)>limitFor(key) || (!automatic&&(!Number.isInteger(delay)||delay<60||delay>604800))){
+          out.textContent="Use one message and a delay between one minute and seven days.";return;
+        }
+        button.disabled=true;
+        apiJson(automatic?"away":"schedule",{to:key.replace(":",""),delay:delay},msg).then(function(){
+          out.textContent="Saved on the radio. Manage in Settings."; loadState();
+        }).catch(function(e){out.textContent=e.message;button.disabled=false;});
+      });
+      sheetButton(box,"Close","",closeSheet);
+    });
+  }
+  function favourite(c){ return !!c.fav || prefs.stars.indexOf(c.key)>=0; }
+  function toggle(list,key){
+    var i=list.indexOf(key);
+    if(i<0)list.push(key);else list.splice(i,1);
+    closeSheet();saveLocal();
+  }
+  function groupName(key){return prefs.groups[key]||"";}
+  function conversationTools(st,key,ct,chattable) {
+    if(chattable)sheetButton(st,prefs.pins.indexOf(key)<0?"Pin chat":"Unpin chat","",function(){toggle(prefs.pins,key);});
+    if(ct){
+      if(!ct.fav)sheetButton(st,favourite(ct)?"Remove browser favourite":"Favourite in browser","",function(){toggle(prefs.stars,ct.key);});
+      sheetButton(st,"Set contact group","",function(){
+        var name=prompt("Group name (leave empty to remove)",groupName(ct.key));
+        if(name==null)return;
+        prefs.groups[ct.key]=name.trim().slice(0,32);closeSheet();saveLocal();
+      });
+    }
+    if(key[0]==="c" || (ct&&ct.type===1))sheetButton(st,"Schedule message","",function(){plan(key,false);});
+    if(ct&&ct.type===1)sheetButton(st,"One-time auto-reply","",function(){plan(key,true);});
+  }
+  $("exportPrefs").onclick=async function(){
+    await loadContacts();
+    var data={serenity:1,preferences:prefs,display:state.display,off:state.screenOff,invert:state.screenInvert,
+      contacts:contactList.map(function(c){return {name:c.name,key:c.key,type:c.type};})};
+    var a=el("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+    a.download="serenity-backup.json";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},30000);
+  };
+  $("pickBackup").onclick=function(){$("backupFile").click();};
+  $("backupFile").onchange=function(){
+    var file=this.files[0];this.value="";
+    if(!file)return;
+    if(file.size>1048576){$("backupOut").textContent="Backup exceeds 1 MiB.";return;}
+    var reader=new FileReader();
+    reader.onload=function(){show("backupOut",restore(reader.result)).catch(function(){});};
+    reader.onerror=function(){$("backupOut").textContent="Could not read backup.";};
+    reader.readAsText(file);
+  };
+  async function restore(raw){
+    var b=JSON.parse(raw), p=b && b.preferences, key=/^[a-f0-9]{64}$/i;
+    function valid(test){if(!test)throw new Error("Invalid backup.");}
+    valid(b && b.serenity===1 && p && Array.isArray(b.contacts) && b.contacts.length<=2000);
+    valid(Array.isArray(p.pins)&&p.pins.every(function(k){return typeof k==="string"&&/^(c:\d{1,3}|d:[a-f0-9]{64})$/i.test(k);}));
+    valid(Array.isArray(p.stars)&&p.stars.every(function(k){return typeof k==="string"&&key.test(k);}));
+    valid(p.groups && typeof p.groups==="object" && Object.keys(p.groups).every(function(k){return key.test(k)&&typeof p.groups[k]==="string"&&p.groups[k].length<=32;}));
+    valid([0,1,2,3].indexOf(p.dmTone)>=0 && [0,1,2,3].indexOf(p.chTone)>=0 && [0,10,20,30].indexOf(p.low)>=0);
+    await loadContacts();
+    var seen={}, add=b.contacts.filter(function(c){
+      valid(c && typeof c.key==="string" && key.test(c.key) && typeof c.name==="string" && bytes(c.name)>0 && bytes(c.name)<32 && !/[\x00-\x1f]/.test(c.name) && [1,2,3,4].indexOf(c.type)>=0);
+      if(seen[c.key]||contacts[c.key]||c.key===state.key)return false;
+      seen[c.key]=true;return true;
+    });
+    if(add.length+contactList.length>state.maxContacts)throw new Error("Not enough free contacts.");
+    var display=state.display && b.display, values={};
+    if(display){
+      valid(Array.isArray(display)&&display.length===fields.length&&display[6]>0&&[0,1].indexOf(b.off)>=0&&[0,1].indexOf(b.invert)>=0);
+      fields.forEach(function(k,i){valid(Number.isInteger(display[i])&&display[i]>=0&&display[i]<=[3600,2,1,23,23,1,60,255][i]);values[k]=display[i];});
+    }
+    if(!confirm("Add "+add.length+" missing contacts and replace browser preferences"+(display?" and display settings":"")+"? Existing contacts stay unchanged."))return "Cancelled.";
+    if(display){
+      await apiJson("display",values,"");
+      for (var command of ["set ui.auto_off_blank "+b.off, "set ui.invert "+b.invert]) {
+        var result=await cli(command);
+        if (!/^> now /.test(result)) throw new Error(result);
+      }
+    }
+    for(var i=0;i<add.length;i++){
+      try{await apiJson("contact-add",{key:add[i].key,type:add[i].type},add[i].name);}
+      catch(e){await loadContacts();throw new Error(i+" contacts added. "+e.message);}
+    }
+    prefs={pins:p.pins,stars:p.stars,groups:p.groups,dmTone:p.dmTone,chTone:p.chTone,low:p.low};
+    ["dmTone","chTone","low"].forEach(function(k){$(k).value=prefs[k];});
+    saveLocal();displayDirty=false;await loadState();await loadContacts();
+    return "Restored. Added "+add.length+" contacts.";
+  }
 
   // ---------- start
   renderConversations();

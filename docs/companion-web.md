@@ -105,15 +105,15 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 
 The home screen shows **Setup 192.168.4.1** when the setup network is active and the radio hasn't joined Wi-Fi. Once connected, it shows the radio's address on your network. **Wi-Fi offline** means neither address is available.
 
-On small displays, unread messages appear oldest first. A short press moves to the next message. Short previews use larger text when they fit.
+On small displays, unread messages appear oldest first. A short press advances the preview. Open **Message history** from the radio's home screens to browse the last 32 previews, including messages you've dismissed. This list is kept while the radio is running. On T-Deck, use **Chats** or **Timeline** to revisit messages.
 
-Under **Settings → Device**, choose what happens after the idle timeout (one minute by default).
+Under **Settings → Display**, preview the idle screen and set the timeout, text size, inversion, and when message previews are visible. The default timeout is one minute on a fresh install. Choose **Never** to disable automatic sleep.
 
-- **Show clock** keeps the display active and updates the time each minute. It shows `--:--` until the clock is set. The clock moves slightly on OLED screens to spread wear. Small displays use the radio time zone (for example, `set tz.offset 5.5` for UTC+05:30). The T-Deck uses its own time zone setting.
-- **Turn screen off** saves power. E-ink screens refresh to white before powering down, even with unread messages or inverted colours.
-- **Invert device display** swaps light and dark colours on the radio. The browser theme stays the same.
+- **Show clock** displays the time, with optional battery, Wi-Fi and unread counts. The clock shows `--:--` until the radio has the time. OLED clocks move slightly to spread wear.
+- **Turn screen off** clears e-ink to white before powering down. **Dark when idle** applies this same behaviour during the hours you select and can span midnight. Select matching hours to disable the schedule.
+- On supported e-ink displays, the dashboard keeps a preview of the latest message when privacy is off. Set the clock refresh interval and the number of partial updates between full refreshes.
 
-Press the wake button once to return to the previous screen. If your radio has a saved timeout of zero, automatic sleep is disabled. Use `set ui.auto_off_delay 60` in the CLI to restore one minute, or set the timeout on the T-Deck itself.
+The browser, radio displays and e-reader use the time zone in **Settings → E-reader**. It is a fixed UTC offset. Adjust it when your local offset changes.
 
 ### The setup network's sign-in page
 
@@ -148,7 +148,7 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
     - **Remove contact** (or channel, room server, repeater or sensor) removes it from the radio. Its messages stay until you delete them.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
 - **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server, and **⋯** (or holding the row) opens the same menu as in Chats. Room servers need a sign-in from a MeshCore app before they send posts.
-- **Settings** has the device name, adverts, Wi-Fi (and keeping the device's own network on), the e-reader page's time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+- **Settings** has the device name, adverts, Wi-Fi (and keeping the device's own network on), the shared time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
 - **Settings → Radio** lets you set up a node from a browser. Pick a regional preset or enter the frequency in MHz, bandwidth in kHz, spreading factor, coding rate and path hash size. Presets use the same list as the T-Deck. They retain your TX power and client repeat choice, and keep the saved path hash size if the preset omits it. Check your local mesh settings, antenna band and legal power limit. On amplified boards, including the Heltec V4, output can exceed the TX power setting.
     - Press **Save radio** and confirm to apply the settings immediately. Wi-Fi stays available if the new settings leave you unable to hear your mesh. **Discard edits** restores the latest saved values before you apply changes.
     - Client repeat only works on frequencies allowed by the firmware. If the new frequency is rejected, turn off client repeat or choose a permitted frequency.
@@ -159,6 +159,22 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
     - **When the list is full, replace the oldest contact that isn't a favourite**: off, new nodes aren't saved once the list is full.
 
     Contacts you add with **＋** are saved whatever these say, as long as there's room.
+
+### Search, contacts and messages
+
+Search Chats by message text or conversation name. A conversation's menu lets you pin it, favourite a contact, or assign a contact group. Find groups by name in Contacts. Pins, browser favourites, group labels and alert preferences are stored in the current browser.
+
+Open **Details** on a message for its timestamps and available signal and hop information. Direct messages show delivery status. You can retry a failed or unconfirmed send. Channel messages have no delivery receipt.
+
+Use a chat's menu to schedule up to three messages on the radio. A saved companion can also have a one-time automatic reply to their next direct message. Pending entries clear on restart. Review or cancel them in Settings. The radio skips a scheduled send if it misses the send window by more than five minutes or the channel key changes.
+
+### Health, backup and recovery
+
+**Radio health** reports estimated battery level, uptime, free storage and memory, Wi-Fi strength, the radio noise floor and the most recent sample retained in browser history. The activity chart counts messages the browser has received over the last 24 hours. Set different sounds for direct and channel messages and opt into a low battery alert. Sounds require interaction with the page first.
+
+**Backup** exports public contacts, display settings and browser preferences. Restore adds missing contacts and applies the preferences. Keep the file private if contact names or public keys are sensitive. The export excludes messages, private keys, channel secrets and passwords.
+
+When the radio has a previous firmware image recorded by its web updater, **Firmware** offers a restart into that image. Recordkeeping begins with updates installed by firmware that supports this feature. The previous image must still occupy the other OTA slot. Keep a compatible merged image handy for USB recovery.
 
 ## E-reader page
 
@@ -177,7 +193,7 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
 
 ![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
 
-![Device settings with idle clock and display inversion controls](./_assets/companion_web_settings.png)
+![Display settings with a live e-ink preview and idle clock controls](./_assets/companion_web_settings.png)
 
 Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
 
@@ -267,7 +283,7 @@ These work from the CLI in a MeshCore app and from the serial rescue console.
 | `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open (`on` also stops keeping it on) |
 | `set setup.ap always` | Keep the device's network on, with its password (set that first) |
 | `set setup.ap.pwd <password>` | The password it uses while kept on: 8 to 63 characters |
-| `get web.tz` / `set web.tz <offset>` | The e-reader page's time zone, as hours from UTC: `+10`, `-5`, `+5:30` |
+| `get web.tz` / `set web.tz <offset>` | The shared time zone, as hours from UTC: `+10`, `-5`, `+5:30` |
 | `get web.status` | Web server state and address |
 | `set web.password <password>` | Require sign-in (4 to 32 characters, no spaces) |
 | `clear web.password` | Restore password-free access |

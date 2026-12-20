@@ -8,6 +8,7 @@
 #if defined(FARSCAPE_WEB) && defined(TDECK_DEVICE_UI)
 
 #include "MyMesh.h"
+#include <helpers/ui/ScreenLayout.h>
 #include <TDeckBoot.h>
 
 #include <WiFi.h>
@@ -710,6 +711,25 @@ struct UITask::State {
     display->setColor(kText);
     display->setTextSize(8);
     display->drawTextCentered(W / 2, H / 2 - 32, text);
+    if (mesh->getNodePrefs()->ui_dashboard) {
+      display->setTextSize(2);
+      char info[40];
+      int pct = screen::battery(battery_mv);
+      if (pct >= 0) snprintf(info, sizeof(info), "%d%%", pct);
+      else strcpy(info, "--");
+      display->drawTextLeftAlign(12, 14, info);
+      if (WiFi.status() == WL_CONNECTED) snprintf(info, sizeof(info), "%d dBm", WiFi.RSSI());
+      else strcpy(info, "Offline");
+      display->drawTextRightAlign(W-12, 14, info);
+      int unread = 0;
+      for (int i = 0; i < mesh->farscape.historyCount(); i++) {
+        auto m = mesh->farscape.historyAt(i);
+        if (!m->out && m->kind != FarscapeMsg::DELETED && m->seq > mesh->farscape.readMark(
+            m->kind == FarscapeMsg::CHANNEL, m->channel, m->peer)) ++unread;
+      }
+      snprintf(info, sizeof(info), "%d unread", unread);
+      display->drawTextCentered(W/2, H-38, info);
+    }
     display->endFrame();
   }
 
@@ -1326,6 +1346,8 @@ struct UITask::State {
       default: return;
     }
     applyOptions();
+    mesh->getNodePrefs()->ui_auto_off_delay = screenTimeoutMs()/1000;
+    mesh->getNodePrefs()->ui_font = opt.text;
     if (!saveSettings()) showToast("Changed, but it couldn't be saved", kWarn, 2000);
   }
 
@@ -3068,6 +3090,8 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   TDeckBoot::mark(s->touch.found() ? "GT911 detected" : "GT911 pending, will retry");
   s->loadCalibration();
   s->loadSettings();
+  node_prefs->ui_auto_off_delay = s->screenTimeoutMs()/1000;
+  node_prefs->ui_font = s->opt.text;
   s->last_input = millis();
   s->battery_mv = _board->getBattMilliVolts();
   s->next_battery = millis() + 10000;
@@ -3089,9 +3113,9 @@ void UITask::onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t t
   if (!watching) {
     char msg[160];
     snprintf(msg, sizeof(msg), "%s: %s", from.name, text);
-    if (s.opt.popups) s.showToast(msg, kAccent, 4000);
+    if (s.opt.popups) s.showToast(s.mesh->getNodePrefs()->ui_private ? "New message" : msg, kAccent, 4000);
   }
-  if (s.opt.wake) s.wake();
+  if (s.opt.wake && !s.mesh->getNodePrefs()->ui_private) s.wake();
   s.dirty = true;
 }
 
@@ -3107,15 +3131,26 @@ void UITask::onChannelMessageRecv(mesh::Packet* pkt, ChannelDetails& channel_det
   if (!watching) {
     char msg[200];
     snprintf(msg, sizeof(msg), "%s  %s", channel_details.name, text);
-    if (s.opt.popups) s.showToast(msg, kAccent, 4000);
+    if (s.opt.popups) s.showToast(s.mesh->getNodePrefs()->ui_private ? "New message" : msg, kAccent, 4000);
   }
-  if (s.opt.wake) s.wake();
+  if (s.opt.wake && !s.mesh->getNodePrefs()->ui_private) s.wake();
   s.dirty = true;
 }
 
 void UITask::notify(UIEventType t) {
   (void)t;
   if (_s != nullptr) _s->dirty = true;
+}
+
+void UITask::settingsChanged() {
+  if (!_s) return;
+  auto p = _s->mesh->getNodePrefs();
+  for (int i = 0; i < kTimeoutCount; ++i)
+    if (kTimeouts[i]/1000 == p->ui_auto_off_delay) _s->opt.timeout = i;
+  _s->opt.text = p->ui_font;
+  _s->applyTextSize(p->ui_font);
+  _s->saveSettings();
+  _s->dirty = true;
 }
 
 void UITask::loop() {
@@ -3159,13 +3194,19 @@ void UITask::loop() {
     _display->setInverted(s.inverted);
   }
   const unsigned long timeout = s.screenTimeoutMs();
-  if (s.idle_off && !prefs->ui_auto_off_blank) {
+  static bool night = false;
+  if ((long)(now_ms - s.next_status) >= 0) {
+    const uint32_t now = s.now();
+    night = screen::night(now < kMinSaneEpoch ? -1 : eink::civil(now, s.mesh->farscape.tzMinutes()).hour,
+                          prefs->ui_night_start, prefs->ui_night_end);
+  }
+  if (s.idle_off && !night && !prefs->ui_auto_off_blank) {
     s.idle_off = false;
     s.showClock();
     _display->setBacklight(true);
   }
   if (s.clock_visible || (timeout && s.awake() && (long)(millis() - s.last_input) > (long)timeout)) {
-    if (prefs->ui_auto_off_blank) {
+    if (night || prefs->ui_auto_off_blank) {
       s.idle_off = true;
       s.sleepScreen();
     }

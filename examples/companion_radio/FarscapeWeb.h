@@ -38,7 +38,11 @@ struct FarscapeMsg {
   uint32_t seq;          // stable id, increases with each new message
   uint32_t rev;          // change counter: set when added and when its status changes
   uint32_t ts;           // sender's timestamp (ours for outgoing)
-  uint32_t ack;          // expected ACK for an outgoing direct message, 0 if none
+  // Reuse outgoing-only slots for received telemetry without changing the flash record size.
+  union {
+    uint32_t ack;
+    struct { int8_t rssi, snr4; uint8_t hops, valid; } rx;
+  };
   uint32_t deadline_ms;  // when an unacknowledged direct message stops waiting
   uint8_t kind;          // FarscapeMsg::DIRECT, CHANNEL, or DELETED once its conversation's history is cleared
   uint8_t out;           // 1 when we sent it
@@ -64,6 +68,7 @@ public:
   bool isStationUp() const { return _network.isWifiConnected(); }
 
   // History hooks, called from the main loop by MyMesh.
+  void reception(int rssi, float snr, uint8_t hops);
   void recordIncomingDirect(const uint8_t* peer, const char* name, uint32_t ts, const char* text);
   void recordIncomingChannel(uint8_t channel, uint32_t ts, const char* text);
   void recordOutgoingDirect(const uint8_t* peer, const char* name, uint32_t ts, const char* text, uint32_t ack,
@@ -110,6 +115,7 @@ public:
   bool passwordRequired() const { return _password[0] != 0; }
   NetworkService& network() { return _network; }
   // Time zone for the e-reader page, in minutes east of UTC.
+  bool saveTimeZone(int minutes);
   int tzMinutes() const { return _tz_minutes; }
 
   // WebPanelCommandRunner (called on the httpd task)
@@ -147,7 +153,7 @@ private:
   bool loadPassword();
   bool savePassword(const char* pwd);
   void loadTimeZone();
-  bool saveTimeZone(int minutes);
+
   void syncClockFromNetwork();
   // The history is kept in flash, in a file of fixed slots (one a message, by seq), so it survives a restart.
   void loadHistory();
