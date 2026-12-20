@@ -6,7 +6,11 @@ network's landing page) and mqtt.html, then run:
 
     python3 tools/build-companion-panel.py
 
-and commit the regenerated header with them. The pages are stored gzipped (about a
+For extra space on small OTA partitions, use this lossless gzip encoder instead:
+
+    uv run --with zopfli python tools/build-companion-panel.py --compact
+
+Commit the regenerated header with the pages. The pages are stored gzipped (about a
 quarter of their size) and served with Content-Encoding: gzip. `--check` exits
 non-zero when the header no longer holds the current pages (for CI); it compares the
 unpacked pages, not the bytes, as zlib builds can compress the same text differently.
@@ -31,6 +35,13 @@ def c_array(name: str, data: bytes) -> str:
             f"static const size_t {name}Len = sizeof({name});\n")
 
 
+def compress(html: bytes) -> bytes:
+    if "--compact" in sys.argv:
+        import zopfli.gzip
+        return zopfli.gzip.compress(html)
+    return gzip.compress(html, compresslevel=9, mtime=0)
+
+
 def build() -> str:
     parts = [
         "#pragma once\n\n"
@@ -41,8 +52,7 @@ def build() -> str:
     ]
     for name, filename in PAGES:
         html = (SRC / filename).read_bytes()
-        # mtime=0 keeps the output the same from run to run
-        parts.append(c_array(name, gzip.compress(html, compresslevel=9, mtime=0)))
+        parts.append(c_array(name, compress(html)))
     return "".join(parts)
 
 
@@ -67,7 +77,7 @@ def main() -> None:
         return
     text = build()
     OUT.write_text(text, encoding="utf-8")
-    sizes = ", ".join(f"{f}: {len((SRC / f).read_bytes())} -> {len(gzip.compress((SRC / f).read_bytes(), 9, mtime=0))} bytes"
+    sizes = ", ".join(f"{f}: {len((SRC / f).read_bytes())} -> {len(compress((SRC / f).read_bytes()))} bytes"
                       for _, f in PAGES)
     print(f"wrote {OUT.relative_to(ROOT)} ({sizes})")
 
