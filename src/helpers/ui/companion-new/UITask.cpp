@@ -4,6 +4,9 @@
 #include "target.h"
 #include <time.h>
 #include <RTClib.h>
+#ifdef FARSCAPE_WEB
+#include "../../../../examples/companion_radio/FarscapeWeb.h"
+#endif
 #ifdef ENABLE_WIFI_INTERFACE
   #include <WiFi.h>
 #endif
@@ -353,7 +356,7 @@ public:
 
       char time_str[8] = "--:--";
       char date_str[12] = "";
-      if (_node_prefs->ui_show_clock) {
+      if (_node_prefs->ui_show_clock || display.isEink()) {
         if (rtc_valid) {
           uint32_t local_now = (uint32_t)((int64_t)raw_now + (int64_t)(_node_prefs->tz_offset * 3600.0f));
           DateTime dt (local_now);
@@ -368,7 +371,26 @@ public:
         }
       }
 
-      if (_node_prefs->ui_show_clock && compact_screen) {
+      if (display.isEink()) {
+        const screen::PaperHome layout(display.height());
+        display.setColor(UIColor::primary_txt);
+        display.setTextSize(layout.clockSize);
+        display.drawTextCentered(display.width() / 2, layout.clock, time_str);
+        display.setTextSize(1);
+        snprintf(tmp, sizeof(tmp), "%d unread", _task->getMsgCount());
+        display.drawTextCentered(display.width() / 2, layout.unread, tmp);
+#ifdef ENABLE_WIFI_INTERFACE
+        drawAddress(display, layout.address);
+#endif
+        snprintf(tmp, sizeof(tmp), "Noise: %d dBm", radio_driver.getNoiseFloor());
+        display.drawTextCentered(display.width() / 2, layout.noise, tmp);
+        if (!compact_screen) {
+          if (_task->hasConnection()) strcpy(tmp, "< Connected >");
+          else if (_task->getBLEPin()) snprintf(tmp, sizeof(tmp), "Pin:%lu", (unsigned long)_task->getBLEPin());
+          else strcpy(tmp, date_str);
+          display.drawTextCentered(display.width() / 2, layout.footer, tmp);
+        }
+      } else if (_node_prefs->ui_show_clock && compact_screen) {
         display.setColor(UIColor::primary_txt);
         display.setTextSize(1);
         snprintf(tmp, sizeof(tmp), "MSG:%d", _task->getMsgCount());
@@ -795,6 +817,10 @@ class MsgPreviewScreen : public UIScreen {
 
   struct MsgEntry {
     uint32_t timestamp;
+#ifdef FARSCAPE_WEB
+    uint32_t seq;
+#endif
+    bool seen;
     char origin[62];
     char msg[UI_MSG_PREVIEW_SIZE];
   };
@@ -806,10 +832,55 @@ class MsgPreviewScreen : public UIScreen {
   int head = MAX_UNREAD_MSGS - 1; // index of latest unread message
   MsgEntry unread[MAX_UNREAD_MSGS];
 
+  MsgEntry& entry(int offset) { return unread[(head + MAX_UNREAD_MSGS - offset) % MAX_UNREAD_MSGS]; }
+
+  MsgEntry* oldestUnread() {
+    for (int i = stored - 1; i >= 0; --i) if (!entry(i).seen) return &entry(i);
+    return nullptr;
+  }
+
+  void markSeen(MsgEntry& message) {
+    if (message.seen) return;
+    message.seen = true;
+    --num_unread;
+#ifdef FARSCAPE_WEB
+    auto& web = _task->webHistory();
+    for (int i = web.historyCount() - 1; i >= 0; --i) {
+      const auto* recorded = web.historyAt(i);
+      if (recorded->seq < message.seq) break;
+      if (recorded->seq == message.seq && web.isUnread(*recorded)) {
+        web.markRead(recorded->kind == FarscapeMsg::CHANNEL, recorded->channel, recorded->peer, recorded->seq);
+        break;
+      }
+    }
+#endif
+  }
+
 public:
   MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc, NodePrefs* settings) : _task(task), _rtc(rtc), prefs(settings) { num_unread = 0; }
 
-  void clearPreviews() { num_unread = browsing = 0; revealed = false; }
+  void clearPreviews() {
+    for (int i = 0; i < stored; ++i) markSeen(entry(i));
+    browsing = 0;
+    revealed = false;
+  }
+  bool readingUnread() const { return browsing == 0; }
+#ifdef FARSCAPE_WEB
+  void syncReads(const FarscapeWeb& web) {
+    auto* previous = oldestUnread();
+    int i = web.historyCount() - 1;
+    for (int offset = 0; offset < stored; ++offset) {
+      auto& message = entry(offset);
+      if (message.seen || !message.seq) continue;
+      while (i >= 0 && web.historyAt(i)->seq > message.seq) --i;
+      if (i < 0 || web.historyAt(i)->seq != message.seq || !web.isUnread(*web.historyAt(i))) {
+        message.seen = true;
+        --num_unread;
+      }
+    }
+    if (!browsing && oldestUnread() != previous) revealed = false;
+  }
+#endif
   bool browse() { browsing = stored; revealed = true; return stored != 0; }
   int unreadCount() const { return num_unread; }
   void hide() { revealed = false; }
@@ -829,10 +900,17 @@ public:
     browsing = 0;
     revealed = false;
     if (stored < MAX_UNREAD_MSGS) ++stored;
-    if (num_unread < MAX_UNREAD_MSGS) num_unread++;
+    else if (!unread[head].seen) --num_unread;
+    ++num_unread;
 
     auto p = &unread[head];
     p->timestamp = _rtc->getCurrentTime();
+    p->seen = false;
+#ifdef FARSCAPE_WEB
+    auto& web = _task->webHistory();
+    const auto* recorded = web.historyAt(web.historyCount() - 1);
+    p->seq = recorded && web.isUnread(*recorded) ? recorded->seq : 0;
+#endif
     if (path_count == 0xFF) {
       snprintf(p->origin, sizeof(p->origin), "(D) %s:", from_name);
     } else {
@@ -847,11 +925,11 @@ public:
     display.setTextSize(1);
     display.setColor(UIColor::corp_blue);
     if (browsing) snprintf(tmp, sizeof(tmp), "%d/%d", stored-browsing+1, stored);
-    else sprintf(tmp, "Unread: %d", num_unread);
+    else snprintf(tmp, sizeof(tmp), "Unread: %d", num_unread);
     display.print(tmp);
 
-    // Head stays at the latest arrival. Removing the oldest only changes the count.
-    auto p = &unread[(head + MAX_UNREAD_MSGS + 1 - (browsing ? browsing : num_unread)) % MAX_UNREAD_MSGS];
+    auto* p = browsing ? &entry(browsing - 1) : oldestUnread();
+    if (!p) return 1000;
 
     int secs = _rtc->getCurrentTime() - p->timestamp;
     if (secs < 60) {
@@ -897,7 +975,7 @@ public:
         return true;
       }
       revealed = false;
-      num_unread--;
+      if (auto* message = oldestUnread()) markSeen(*message);
       if (num_unread == 0) {
         _task->gotoHomeScreen();
       }
@@ -1044,11 +1122,13 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
 }
 
 void UITask::onQueueSizeChanged(int msgcount) {
+#ifndef FARSCAPE_WEB
   _msgcount = msgcount;
   if (msgcount == 0) {
     static_cast<MsgPreviewScreen*>(msg_preview)->clearPreviews();
     gotoHomeScreen();
   }
+#endif
 }
 
 void UITask::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path_len, const uint8_t* path) {
@@ -1157,12 +1237,38 @@ void UITask::renderSleepClock() {
   int pct = dashboard ? screen::battery(getBattMilliVolts(), BATT_MIN_MILLIVOLTS, BATT_MAX_MILLIVOLTS) : -1;
   _display->startFrame();
   _display->setColor(UIColor::primary_txt);
-  screen::drawClock(*_display, layout, paper, dx, dy, time, dashboard, pct, wifi, preview->unreadCount());
+#ifdef FARSCAPE_WEB
+  const int unread = getMsgCount();
+#else
+  const int unread = preview->unreadCount();
+#endif
+  screen::drawClock(*_display, layout, paper, dx, dy, time, dashboard, pct, wifi, unread);
   if (dashboard && paper) preview->dashboard(*_display, layout);
   _display->endFrame();
 }
 
 void UITask::loop() {
+#ifdef FARSCAPE_WEB
+  const auto& web = webHistory();
+  if (_readRev != web.readRev() || _historyRev != web.latestRev()) {
+    _readRev = web.readRev();
+    _historyRev = web.latestRev();
+    auto* preview = static_cast<MsgPreviewScreen*>(msg_preview);
+    preview->syncReads(web);
+    int count = 0;
+    for (int i = 0; i < web.historyCount(); ++i) {
+      if (web.isUnread(*web.historyAt(i))) ++count;
+    }
+    const bool changed = _msgcount != count;
+    _msgcount = count;
+    if (curr == msg_preview && preview->readingUnread() && !preview->unreadCount()) gotoHomeScreen();
+    if (changed || curr == msg_preview) {
+      _next_refresh = 0;
+      _sleeping = false;
+    }
+  }
+#endif
+
   char c = 0;
 #if UI_HAS_JOYSTICK
   int ev = user_btn.check();

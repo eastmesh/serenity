@@ -366,6 +366,9 @@ void setup() {
 #endif
 
 #ifdef DISPLAY_CLASS
+#ifdef UI_SHARED_READ_MARKS
+  ui_task.setWebHistory(the_mesh.farscape);
+#endif
   ui_task.begin(disp, &sensors, the_mesh.getNodePrefs(), &interface_manager, &the_mesh, the_mesh.getBLEPin(), FIRMWARE_VERSION, FIRMWARE_BUILD_DATE);
   the_mesh.setListener(&ui_task);
 #ifdef EINK_REFRESH_LOOP

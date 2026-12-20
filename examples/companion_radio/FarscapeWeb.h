@@ -101,6 +101,10 @@ public:
   uint32_t readMark(bool channel, uint8_t channel_idx, const uint8_t* peer) const;
   // Moves a mark forward (never back). Returns true when it moved.
   bool markRead(bool channel, uint8_t channel_idx, const uint8_t* peer, uint32_t seq);
+  bool isUnread(const FarscapeMsg& m) const {
+    return !m.out && m.kind != FarscapeMsg::DELETED &&
+           m.seq > readMark(m.kind == FarscapeMsg::CHANNEL, m.channel, m.peer);
+  }
   uint32_t readRev() const { return _read_rev; }
   // Messages up to here count as read everywhere: the history kept from before an update that brought read marks.
   uint32_t readFloor() const { return _read_floor; }

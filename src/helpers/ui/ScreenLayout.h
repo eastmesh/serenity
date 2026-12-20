@@ -26,6 +26,21 @@ struct Layout {
   }
 };
 
+// The title and page dots end at row 17. The square panel uses scaled
+// FreeSans baselines while the shorter panels use the top of each text cell.
+struct PaperHome {
+  int clock, clockSize, unread, address, noise, footer;
+  PaperHome(int height) {
+    const bool square = height >= 120;
+    clock = square ? 43 : 18;
+    clockSize = square ? 3 : 2;
+    unread = square ? 63 : 34;
+    address = square ? 76 : 43;
+    noise = square ? 96 : 52;
+    footer = square ? 110 : 0;
+  }
+};
+
 // Shared drawing path for monochrome panels and the host rendering tests.
 template<class Display>
 void drawClock(Display& d, const Layout& layout, bool paper, int dx, int dy,

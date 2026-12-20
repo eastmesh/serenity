@@ -47,6 +47,11 @@ struct DiscoveredNode {
 };
 #endif
 
+#ifdef FARSCAPE_WEB
+#define UI_SHARED_READ_MARKS
+class FarscapeWeb;
+#endif
+
 class UITask : public AbstractUITask {
   DisplayDriver* _display;
   SensorManager* _sensors;
@@ -70,6 +75,10 @@ class UITask : public AbstractUITask {
   char _alert[80];
   unsigned long _alert_expiry;
   int _msgcount;
+#ifdef FARSCAPE_WEB
+  FarscapeWeb* _webHistory = nullptr;
+  uint32_t _readRev = UINT32_MAX, _historyRev = UINT32_MAX;
+#endif
   unsigned long ui_started_at, next_batt_chck;
   unsigned long next_backlight_btn_check = 0;
   unsigned long _backlight_off = 0;
@@ -120,6 +129,10 @@ public:
   void showAlert(const char* text, int duration_millis);
   int  getMsgCount() const { return _msgcount; }
   void openHistory();
+#ifdef UI_SHARED_READ_MARKS
+  void setWebHistory(FarscapeWeb& web) { _webHistory = &web; }
+  FarscapeWeb& webHistory() const { return *_webHistory; }
+#endif
   bool isPaper() const { return _display && _display->isEink(); }
   void settingsChanged() {
     _nightCheck = _next_refresh = 0;

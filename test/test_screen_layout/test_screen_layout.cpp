@@ -42,6 +42,24 @@ TEST(Display, DashboardFitsAtEveryDriftOffset) {
   }
 }
 
+TEST(Display, PaperHomeFitsCompactAndSquarePanels) {
+  for (int height : {61, 64, 128}) {
+    screen::PaperHome layout(height);
+    EXPECT_GE(layout.clock, 17);
+    EXPECT_GE(layout.unread - layout.clock, height < 120 ? 16 : 18);
+    EXPECT_GE(layout.address - layout.unread, 8);
+    EXPECT_LE(layout.address - layout.unread, 13);
+    EXPECT_GE(layout.noise - layout.address, 8);
+    if (height < 120) {
+      EXPECT_LE(layout.noise + 8, height);
+    } else {
+      EXPECT_GE(layout.footer - layout.noise, 10);
+      // Square panel text uses a baseline and adds a 10-unit y offset.
+      EXPECT_LE(layout.footer + 10 + 4, height);
+    }
+  }
+}
+
 TEST(Display, NightAndBattery) {
   EXPECT_FALSE(screen::night(-1,22,6));
   EXPECT_TRUE(screen::night(22,22,6));

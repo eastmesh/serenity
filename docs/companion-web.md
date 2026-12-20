@@ -105,6 +105,8 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 
 The home screen shows **Setup 192.168.4.1** when the setup network is active and the radio hasn't joined Wi-Fi. Once connected, it shows the radio's address on your network. **Wi-Fi offline** means neither address is available.
 
+On e-ink home screens, the clock, unread count, IP address and LoRa noise floor appear together. The clock uses the radio's time zone. The address shows the setup network when it's active.
+
 On small displays, unread messages appear oldest first. A short press advances the preview. Open **Message history** from the radio's home screens to browse the last 32 previews, including messages you've dismissed. This list is kept while the radio is running. On T-Deck, use **Chats** or **Timeline** to revisit messages.
 
 Under **Settings → Display**, preview the idle screen and set the timeout, text size, inversion, and when message previews are visible. The default timeout is one minute on a fresh install. Choose **Never** to disable automatic sleep.
@@ -260,7 +262,7 @@ Contacts, channels and settings are stored once on the radio, so the page, the T
 - A contact added or removed on the page shows up in a connected app straight away.
 - A channel added or removed on the page is sent to a connected app the way the radio answers an app asking for that channel, and changes to the name, radio settings (including a T-Deck radio preset) and automatic contact saving are sent the way the radio describes itself when an app connects. MeshCore's companion protocol has no notice made for these, so how an app shows them is up to the app: MeshCore Open shows new channels and settings straight away but keeps listing a removed channel until it reconnects. Reconnecting the app always brings it up to date.
 - Channels, settings and contacts changed in an app show on the page within a few seconds, and on the T-Deck's screen within a second.
-- What has been read is kept on the radio too, so every browser and the T-Deck's screen show the same unread counts: reading a chat in one clears it in the others within a few seconds. The MeshCore apps keep their own unread counts.
+- What has been read is kept on the radio too, so every browser and supported on-device display share the read state. Reading a chat in the browser clears that conversation from the device’s unread count and leaves other conversations unread. The MeshCore apps keep their own unread counts.
 
 Messages work differently. Each app keeps its own message list, and the companion protocol only hands an app the messages the radio receives, so:
 
