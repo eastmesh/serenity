@@ -409,6 +409,12 @@ struct UITask::State {
   bool dirty = true;
   unsigned long last_render = 0;
   unsigned long last_input = 0;
+  bool idle_off = false;
+  bool clock_visible = false;
+  bool inverted = false;
+  uint32_t clock_minute = 0;
+  unsigned long next_clock_check = 0;
+  bool awake() const { return display->backlightOn() && !clock_visible; }
   tdeck::InputDelay wake_delay;
   unsigned long next_status = 0;
   unsigned long next_battery = 0;
@@ -677,7 +683,9 @@ struct UITask::State {
 
   void wake() {
     last_input = millis();
-    if (!display->backlightOn()) {
+    if (!awake()) {
+      idle_off = false;
+      clock_visible = false;
       display->setBacklight(true);
       input.setKeyboardLight(kKeyLight[opt.keys]);
       display->invalidate();  // send the whole screen again, in case the panel lost anything while dark
@@ -686,7 +694,27 @@ struct UITask::State {
   }
 
   // The screen and the keyboard's light go off; any key, click or touch brings them back.
+  void showClock() {
+    if (clock_visible && (long)(millis() - next_clock_check) < 0) return;
+    next_clock_check = millis() + 1000;
+    const uint32_t t = now();
+    const int tz = mesh->farscape.tzMinutes();
+    const uint32_t minute = t / 60 + tz;
+    if (clock_visible && minute == clock_minute) return;
+    clock_visible = true;
+    clock_minute = minute;
+    input.setKeyboardLight(0);
+    char text[12];
+    formatTime(t, t, tz, true, text, sizeof(text));
+    display->startFrame(kBg);
+    display->setColor(kText);
+    display->setTextSize(8);
+    display->drawTextCentered(W / 2, H / 2 - 32, text);
+    display->endFrame();
+  }
+
   void sleepScreen() {
+    clock_visible = false;
     display->setBacklight(false);
     input.setKeyboardLight(0);
   }
@@ -1143,7 +1171,7 @@ struct UITask::State {
     if (opt.text != text_size) applyTextSize(opt.text);
     input.setBallSpeed(opt.ball);
     display->setBrightness(brightLevel(opt.bright));
-    if (display->backlightOn()) input.setKeyboardLight(kKeyLight[opt.keys]);
+    if (awake()) input.setKeyboardLight(kKeyLight[opt.keys]);
     g_clock12 = opt.clock12 != 0;
     dirty = true;
   }
@@ -1772,7 +1800,7 @@ struct UITask::State {
       if (n == 0) return;
       touch_down = true;
       touch_drag = touch_pinch = false;
-      touch_swallow = !display->backlightOn();  // a touch that wakes the screen does nothing else
+      touch_swallow = !awake();  // a touch that wakes the screen does nothing else
       if (touch_swallow) {
         wake();
         return;
@@ -3054,7 +3082,7 @@ void UITask::onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t t
   (void)sender_timestamp;
   if (_s == nullptr) return;
   State& s = *_s;
-  const bool watching = _display->backlightOn() &&
+  const bool watching = s.awake() &&
                         ((s.screen == kTimeline && s.tl_live && !s.tl_menu && !s.tl_detail && !s.bb_write) ||
                          (s.screen == kConvo && s.open.kind != kChannel &&
                           memcmp(s.open.key, from.id.pub_key, PUB_KEY_SIZE) == 0));
@@ -3073,7 +3101,7 @@ void UITask::onChannelMessageRecv(mesh::Packet* pkt, ChannelDetails& channel_det
   State& s = *_s;
   char name[33];
   screenText(channel_details.name, name, sizeof(name));
-  const bool watching = _display->backlightOn() &&
+  const bool watching = s.awake() &&
                         ((s.screen == kTimeline && s.tl_live && !s.tl_menu && !s.tl_detail && !s.bb_write) ||
                          (s.screen == kConvo && s.open.kind == kChannel && strcmp(s.open.name, name) == 0));
   if (!watching) {
@@ -3099,7 +3127,7 @@ void UITask::loop() {
   // On the Timeline, rolling sideways slides through time; elsewhere it changes tab.
   s.input.setPanning(s.screen == kTimeline && !s.tl_menu && !s.tl_detail && !s.bb_write);
   for (int ev = s.input.read(); ev != TDeckInput::kNone; ev = s.input.read()) {
-    if (!_display->backlightOn()) {
+    if (!s.awake()) {
       s.wake();
       s.wake_delay.start(millis(), kWakeIgnoreMs);
       continue;
@@ -3110,7 +3138,7 @@ void UITask::loop() {
   }
   {
     const float px = s.input.takePan();
-    if (px != 0 && !_display->backlightOn()) {
+    if (px != 0 && !s.awake()) {
       s.wake();
       s.wake_delay.start(millis(), kWakeIgnoreMs);
     } else if (px != 0 && !s.wake_delay.active(millis())) {
@@ -3125,9 +3153,23 @@ void UITask::loop() {
 
   // Signed, and against the clock now: input read during this loop (the touch screen's I2C reads take a
   // moment) is later than now_ms, and an unsigned difference would wrap and turn the screen straight off.
+  const NodePrefs* prefs = s.mesh->getNodePrefs();
+  if (s.inverted != bool(prefs->ui_invert)) {
+    s.inverted = prefs->ui_invert;
+    _display->setInverted(s.inverted);
+  }
   const unsigned long timeout = s.screenTimeoutMs();
-  if (timeout != 0 && _display->backlightOn() && (long)(millis() - s.last_input) > (long)timeout) {
-    s.sleepScreen();
+  if (s.idle_off && !prefs->ui_auto_off_blank) {
+    s.idle_off = false;
+    s.showClock();
+    _display->setBacklight(true);
+  }
+  if (s.clock_visible || (timeout && s.awake() && (long)(millis() - s.last_input) > (long)timeout)) {
+    if (prefs->ui_auto_off_blank) {
+      s.idle_off = true;
+      s.sleepScreen();
+    }
+    else s.showClock();
   }
   if (s.toast[0] != 0 && (long)(now_ms - s.toast_until) >= 0) {
     s.toast[0] = 0;
@@ -3145,7 +3187,7 @@ void UITask::loop() {
       s.dirty = true;
     }
   }
-  if (s.dirty && _display->backlightOn() && millis() - s.last_render >= kFrameMs) {
+  if (s.dirty && s.awake() && millis() - s.last_render >= kFrameMs) {
     static bool firstFrame = true;
     if (firstFrame) TDeckBoot::mark("first UI render");
     s.render();

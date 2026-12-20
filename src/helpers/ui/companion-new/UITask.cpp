@@ -47,6 +47,7 @@ static void drawAddress(DisplayDriver& display, int y) {
 #define CTL_TYPE_NODE_DISCOVER_RESP     0x90
 
 #include "icons.h"
+#include <helpers/ui/SerenityLogo.h>
 
 class SplashScreen : public UIScreen {
   UITask* _task;
@@ -74,12 +75,7 @@ public:
     const int mid = display.width() / 2;
     const bool tall = display.height() >= 120;
     display.setColor(UIColor::corp_blue);
-    display.setTextSize(tall ? 3 : 2);
-    display.drawTextCentered(mid, tall ? 25 : 5, "SERENITY");
-    // A pair of ripples below the wordmark.
-    const int y = tall ? 44 : 25;
-    display.fillRect(mid - 30, y, 60, 1);
-    display.fillRect(mid - 16, y + 3, 32, 1);
+    display.drawXbm(mid - 60, tall ? 28 : 9, serenity_mark, 120, 14);
 
     // version info
     display.setColor(UIColor::primary_txt);
@@ -799,6 +795,8 @@ class MsgPreviewScreen : public UIScreen {
 public:
   MsgPreviewScreen(UITask* task, mesh::RTCClock* rtc) : _task(task), _rtc(rtc) { num_unread = 0; }
 
+  void clearPreviews() { num_unread = 0; }
+
   void addPreview(uint8_t path_count, const char* from_name, const char* msg) {
     head = (head + 1) % MAX_UNREAD_MSGS;
     if (num_unread < MAX_UNREAD_MSGS) num_unread++;
@@ -821,7 +819,8 @@ public:
     sprintf(tmp, "Unread: %d", num_unread);
     display.print(tmp);
 
-    auto p = &unread[head];
+    // Head stays at the latest arrival. Removing the oldest only changes the count.
+    auto p = &unread[(head + MAX_UNREAD_MSGS + 1 - num_unread) % MAX_UNREAD_MSGS];
 
     int secs = _rtc->getCurrentTime() - p->timestamp;
     if (secs < 60) {
@@ -855,7 +854,6 @@ public:
 
   bool handleInput(char c) override {
     if (c == KEY_NEXT || c == KEY_RIGHT) {
-      head = (head + MAX_UNREAD_MSGS - 1) % MAX_UNREAD_MSGS;
       num_unread--;
       if (num_unread == 0) {
         _task->gotoHomeScreen();
@@ -863,7 +861,7 @@ public:
       return true;
     }
     if (c == KEY_ENTER) {
-      num_unread = 0;  // clear unread queue
+      clearPreviews();
       _task->gotoHomeScreen();
       return true;
     }
@@ -1000,6 +998,7 @@ void UITask::onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_det
 void UITask::onQueueSizeChanged(int msgcount) {
   _msgcount = msgcount;
   if (msgcount == 0) {
+    static_cast<MsgPreviewScreen*>(msg_preview)->clearPreviews();
     gotoHomeScreen();
   }
 }
@@ -1081,6 +1080,29 @@ bool UITask::isButtonPressed() const {
 #else
   return false;
 #endif
+}
+
+void UITask::renderSleepClock() {
+  if (_sleeping && (int32_t)(millis() - _next_refresh) < 0) return;
+  _next_refresh = millis() + 1000;
+  const uint32_t now = rtc_clock.getCurrentTime();
+  const uint32_t local = now + (int32_t)(_node_prefs->tz_offset * 3600.0f);
+  const uint32_t minute = local / 60;
+  if (_sleeping && minute == _clockMinute) return;
+  _sleeping = true;
+  _clockMinute = minute;
+  char time[8] = "--:--";
+  if (now >= 1735689600UL) {
+    snprintf(time, sizeof(time), "%02u:%02u", minute / 60 % 24, minute % 60);
+  }
+  // Shift the clock each minute to spread OLED wear.
+  const int dx = _display->isEink() ? 0 : (int)(minute % 7) - 3;
+  const int dy = _display->isEink() ? 0 : (int)(minute % 17) - 8;
+  _display->startFrame();
+  _display->setColor(UIColor::primary_txt);
+  _display->setTextSize(3);
+  _display->drawTextCentered(_display->width()/2 + dx, _display->height()/2 - 12 + dy, time);
+  _display->endFrame();
 }
 
 void UITask::loop() {
@@ -1214,6 +1236,7 @@ void UITask::loop() {
 #endif
 #endif
 
+  if (c && _sleeping) c = checkDisplayOn(c);
   if (c != 0 && curr) {
     curr->handleInput(c);
     _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;   // extend auto-off timer
@@ -1229,8 +1252,36 @@ void UITask::loop() {
 
   if (curr) curr->poll();
 
+  // Changing the web setting while blanked should bring the clock back.
+  if (_idleOff && !_node_prefs->ui_auto_off_blank && !_display->isOn()) {
+    _display->turnOn(_node_prefs->ui_max_partial);
+  }
   if (_display != NULL && _display->isOn()) {
-    if (millis() >= _next_refresh && curr) {
+    _idleOff = false;
+    if (_inverted != bool(_node_prefs->ui_invert)) {
+      // Monochrome drivers use 0/1, RGB565 and GxEPD use 0/65535.
+      const ColorVal mask = UIColor::window_bkg ^ UIColor::primary_txt;
+      ColorVal* palette[] = {&UIColor::window_bkg, &UIColor::title_bkg, &UIColor::title_txt,
+        &UIColor::primary_txt, &UIColor::secondary_txt, &UIColor::warning_txt,
+        &UIColor::popup_bkg, &UIColor::popup_txt, &UIColor::corp_blue};
+      for (auto color : palette) *color ^= mask;
+      _inverted = !_inverted;
+      _sleeping = false;
+      _next_refresh = 0;
+      _display->forceFullRefresh();
+    }
+#ifdef KEEP_DISPLAY_ON_USB
+    if (board.isExternalPowered()) _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
+#endif
+    const bool idle = _node_prefs->ui_auto_off_delay && (int32_t)(millis() - _auto_off) >= 0;
+    if (idle && _node_prefs->ui_auto_off_blank) {
+      _idleOff = true;
+      _sleeping = false;
+      _display->turnOff(true);
+    } else if (idle) {
+      renderSleepClock();
+    } else if (curr && (_sleeping || millis() >= _next_refresh)) {
+      _sleeping = false;
       _display->startFrame();
       int delay_millis = curr->render(*_display);
       if (millis() < _alert_expiry) {  // render alert popup
@@ -1247,27 +1298,6 @@ void UITask::loop() {
         _next_refresh = millis() + delay_millis;
       }
       _display->endFrame();
-    }
-    if (_node_prefs->ui_auto_off_delay > 0) {
-#ifdef KEEP_DISPLAY_ON_USB
-      // Opt-in: refresh the auto-off deadline while externally powered, so the
-      // timer counts from the moment external power is removed. Off by default
-      // because OLED panels burn in quickly; only enable for LCD targets or
-      // where the display is replaceable.
-      if (board.isExternalPowered()) {
-        _auto_off = millis() + _node_prefs->ui_auto_off_delay * 1000;
-      }
-#endif
-      if (millis() > _auto_off) {
-        if (_node_prefs->ui_auto_off_blank &&
-              !(_node_prefs->ui_auto_off_keep_msgs 
-                          && curr == msg_preview)) { 
-            // don't blank if messages are waiting
-            _display->turnOff(true);
-        } else {
-          _display->turnOff();
-        }
-      }
     }
   }
 
@@ -1299,6 +1329,7 @@ void UITask::loop() {
 
 char UITask::checkDisplayOn(char c) {
   if (_display != NULL) {
+    if (_sleeping) c = 0;
     if (!_display->isOn()) {
       _display->turnOn(_node_prefs->ui_max_partial);   // turn display on and consume event
       c = 0;

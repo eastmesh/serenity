@@ -108,6 +108,15 @@ void E213Display::turnOn() {
   _isOn = true;
 }
 
+void E213Display::turnOff(bool blank) {
+  if (_isOn && blank) {
+    display->fastmodeOff();
+    clear();  // Full white refresh before removing panel power.
+    last_display_crc_value = 0;
+  }
+  turnOff();
+}
+
 void E213Display::turnOff() {
   if (_isOn) {
     powerOff();

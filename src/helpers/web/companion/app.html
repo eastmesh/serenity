@@ -162,6 +162,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   .tl-zoom input{width:110px}
   .tl-bar .tl-step{display:none}
 }
+@media (max-width:360px){
+  #netpill{width:10px;height:10px;flex:none;padding:0;background:currentColor;font-size:0}
+}
 @media (max-width:480px){
   header{gap:8px;padding-left:8px;padding-right:8px}
   .wordmark{font-size:18px}
@@ -177,7 +180,17 @@ nav button[aria-pressed=true]{background:var(--active)}
 <body>
 <div class="app" id="app">
   <header>
-    <span class="wordmark">Serenity</span>
+    <span class="wordmark" style="width: min(28vw, 144px)"><svg role="img" aria-label="Serenity" style="display:block;width:100%;height:auto" viewBox="0 0 805 90" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square">
+  <title>Serenity</title>
+  <path transform="translate(18 4)" d="M80 20V14L68 2H14L2 14V29L14 41H68L80 53V68L68 80H14L2 68V62M-12 41H94"/>
+  <path transform="translate(129 4)" d="M79 2H2V29L14 41H79M14 41L2 53V80H79"/>
+  <path transform="translate(240 4)" d="M2 80V2H66L79 15V28L66 41H2M66 41L79 54V80"/>
+  <path transform="translate(351 4)" d="M79 2H2V29L14 41H79M14 41L2 53V80H79"/>
+  <path transform="translate(462 4)" d="M2 80V2H10L71 80H79V2"/>
+  <path transform="translate(573 4)" d="M3 2V80"/>
+  <path transform="translate(607 4)" d="M2 2H80M41 2V80"/>
+  <path transform="translate(718 4)" d="M2 2V14L30 42H52L80 14V2M41 42V80"/>
+</svg></span>
     <span class="node" id="node"></span>
     <span class="pill" id="netpill">Connecting…</span>
     <span class="spacer"></span>
@@ -258,6 +271,13 @@ nav button[aria-pressed=true]{background:var(--active)}
         <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button id="saveName">Save</button></div>
         <div class="note" id="radioInfo"></div>
         <div class="row" style="margin-top:10px"><button id="advertZero">Send advert (nearby)</button><button id="advertFlood">Send advert (flood)</button></div>
+        <div id="screenOptions" hidden>
+          <div class="row"><label for="screenOff">When idle</label>
+            <select id="screenOff"><option value="0">Show clock</option><option value="1">Turn screen off</option></select>
+          </div>
+          <div class="row"><label class="check"><input type="checkbox" id="screenInvert"> Invert device display</label></div>
+          <div class="note">The clock keeps the display active. Turning it off clears e-ink screens first.</div>
+        </div>
         <div class="out-line" id="deviceOut"></div>
       </section>
       <section>
@@ -1455,6 +1475,11 @@ nav button[aria-pressed=true]{background:var(--active)}
 
   function renderSettings() {
     if (!state) return;
+    $("screenOptions").hidden = state.screenOff == null;
+    if (!screenSaving && state.screenOff != null) {
+      $("screenOff").value = String(state.screenOff);
+      $("screenInvert").checked = !!state.screenInvert;
+    }
     if (document.activeElement !== $("setName")) $("setName").value = state.name;
     var r = state.radio;
     renderRadio(r);
@@ -1590,6 +1615,19 @@ nav button[aria-pressed=true]{background:var(--active)}
     return p.then(function (t) { $(id).textContent = String(t).replace(/^> ?/, ""); return t; })
       .catch(function (e) { $(id).textContent = e.message; throw e; });
   }
+  var screenSaving = false;
+  function saveScreen(key, value) {
+    screenSaving = $("screenOff").disabled = $("screenInvert").disabled = true;
+    show("deviceOut", cli("set ui." + key + " " + value).then(function (reply) {
+      if (!/^> now /.test(reply)) throw new Error(reply);
+      return "Display setting saved.";
+    })).catch(function () {}).then(function () {
+      screenSaving = $("screenOff").disabled = $("screenInvert").disabled = false;
+      return loadState();
+    });
+  }
+  $("screenOff").addEventListener("change", function () { saveScreen("auto_off_blank", this.value); });
+  $("screenInvert").addEventListener("change", function () { saveScreen("invert", this.checked ? 1 : 0); });
   $("saveName").addEventListener("click", function () {
     var v = $("setName").value.trim();
     if (!v) return;

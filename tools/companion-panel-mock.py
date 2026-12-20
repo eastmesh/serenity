@@ -404,12 +404,12 @@ def eink_page(query):
         h += '<p class="empty">No messages yet.</p>'
     else:
         h += "<ol>"
-        prev = shown[to] if to < len(shown) else None
-        for i, e in enumerate(reversed(page)):
+        prev = shown[frm - 1] if frm else None
+        for i, e in enumerate(page):
             if i == 0 or prev is None or days_of(prev["time"], tz) != days_of(e["time"], tz):
                 h += '<li class="day">%s</li>' % day_heading(e["time"], now, tz)
-            if prev and prev["time"] > e["time"] and prev["time"] - e["time"] >= QUIET_GAP:
-                h += '<li class="gap">%s with no messages</li>' % gap_text(prev["time"] - e["time"])
+            if prev and prev["time"] < e["time"] and e["time"] - prev["time"] >= QUIET_GAP:
+                h += '<li class="gap">%s with no messages</li>' % gap_text(e["time"] - prev["time"])
             t = tracks[e["track"]] if e["track"] >= 0 else None
             h += '<li class="msg%s"><div class="meta"><time>%s</time>' % (" out" if e["out"] else "", clock(e["time"], tz))
             if t:
@@ -565,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, b"Not found", "text/plain")
             return self.send(200, (PAGES / "mqtt.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/favicon.ico":
-            return self.send(404, b"", "text/plain")
+            return self.send(200, (ROOT / "docs/_assets/serenity.png").read_bytes(), "image/png")
         if url.path == "/api/farscape":
             return self.api(False, parse_qs(url.query), b"")
         if url.path == "/eink.css":
@@ -659,6 +659,10 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             if cmd.startswith("set "):
                 dev["cfg"] += 1
+            for key, field in (("invert", "screenInvert"), ("auto_off_blank", "screenOff")):
+                if cmd.startswith("set ui." + key + " "):
+                    dev[field] = int(cmd.split()[-1] == "1")
+                    return "> now " + str(dev[field])
             if cmd.startswith("set name "):
                 dev["name"] = cmd[9:][:31]
                 return "OK"
@@ -758,6 +762,7 @@ class Handler(BaseHTTPRequestHandler):
                     "boot": dev["boot"], "rev": dev["rev"], "cfg": dev["cfg"], "name": dev["name"], "key": dev["key"],
                     "time": int(time.time()), "version": f"v{MESHCORE}-mock",
                     "build": BUILD, "otaSize": OTA_SIZE,
+                    "screenInvert": dev.get("screenInvert", 0), "screenOff": dev.get("screenOff", 0),
                     "serenityVersion": SERENITY, "radio": dev["radio"],
                     "wifi": {"ssid": dev["ssid"], "connected": connected, "ip": "192.168.1.50" if connected else "",
                              "setupNetwork": setup_network_up(),

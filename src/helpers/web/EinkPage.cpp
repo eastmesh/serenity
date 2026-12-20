@@ -151,8 +151,7 @@ struct Page {
   int count;
   bool earlier;  // older messages exist
   bool latest;   // nothing newer
-  bool hasNext;  // the message just after the page
-  Entry next;
+  Entry previous;  // message just before the page, for quiet gaps
 };
 
 void latestPage(const Source& src, int track, Page& p) {
@@ -193,13 +192,12 @@ void pickPage(const Source& src, const Query& q, Page& p) {
   Entry e;
   if (p.count > 0) {
     Key oldest = keyOf(p.items[p.count - 1]);
-    p.earlier = newestBelow(src, q.track, &oldest, e);
-    p.hasNext = oldestAbove(src, q.track, keyOf(p.items[0]), p.next);
+    p.earlier = newestBelow(src, q.track, &oldest, p.previous);
+    p.latest = !oldestAbove(src, q.track, keyOf(p.items[0]), e);
   } else {
     p.earlier = false;
-    p.hasNext = false;
+    p.latest = true;
   }
-  p.latest = !p.hasNext;
 }
 
 long daysOf(uint32_t t, int tz_minutes) {
@@ -453,18 +451,18 @@ void timeline(Writer& w, const Source& src, const Context& ctx, const Query& q) 
     w.raw("<p class=\"empty\">No messages yet.</p>");
   } else {
     w.raw("<ol>");
-    const Entry* prev = p.hasNext ? &p.next : nullptr;
-    for (int i = 0; i < p.count; i++) {
+    const Entry* prev = p.earlier ? &p.previous : nullptr;
+    for (int i = p.count - 1; i >= 0; i--) {
       const Entry& e = p.items[i];
       const size_t m = w.mark();
-      if (i == 0 || prev == nullptr || daysOf(prev->time, ctx.tz_minutes) != daysOf(e.time, ctx.tz_minutes)) {
+      if (i == p.count - 1 || prev == nullptr || daysOf(prev->time, ctx.tz_minutes) != daysOf(e.time, ctx.tz_minutes)) {
         w.raw("<li class=\"day\">");
         dayHeading(w, e.time, ctx);
         w.raw("</li>");
       }
-      if (prev != nullptr && prev->time > e.time && prev->time - e.time >= kQuietGap) {
+      if (prev != nullptr && prev->time < e.time && e.time - prev->time >= kQuietGap) {
         w.raw("<li class=\"gap\">");
-        gapText(w, prev->time - e.time);
+        gapText(w, e.time - prev->time);
         w.raw(" with no messages</li>");
       }
       const Track* t = e.track >= 0 ? src.trackAt(e.track) : nullptr;

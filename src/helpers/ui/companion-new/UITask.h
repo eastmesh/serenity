@@ -58,6 +58,11 @@ class UITask : public AbstractUITask {
 #ifdef PIN_VIBRATION
   GenericVibration vibration;
 #endif
+  bool _idleOff = false;
+  bool _sleeping = false;
+  bool _inverted = false;
+  uint32_t _clockMinute = 0;
+  void renderSleepClock();
   unsigned long _next_refresh, _auto_off;
   NodePrefs* _node_prefs;
   char _alert[80];

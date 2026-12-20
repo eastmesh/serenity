@@ -102,7 +102,11 @@ void ST7789Display::clear() {
 }
 
 void ST7789Display::startFrame(ColorVal bkg) {
-  display.clear();  // TODO: use bkg
+  display.clear();
+  if (bkg) {
+    setColor(bkg);
+    fillRect(0, 0, width(), height());
+  }
   setColor(UIColor::primary_txt);
   display.setFont(ArialMT_Plain_16);
 }

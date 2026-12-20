@@ -32,6 +32,7 @@ public:
   bool isOn() override { return _isOn; }
   bool isEink() override { return true; }
   void turnOn() override;
+  void turnOff(bool blank) override;
   void turnOff() override;
   void clear() override;
   void startFrame(ColorVal bkg = UIColor::window_bkg) override;

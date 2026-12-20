@@ -1,3 +1,6 @@
+#ifdef FARSCAPE_WEB
+#include <helpers/ui/SerenityLogo.h>
+#endif
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
@@ -192,10 +195,15 @@ void setup() {
   if (display.begin()) {
     disp = &display;
     disp->startFrame();
+  #ifdef FARSCAPE_WEB
+    disp->setColor(UIColor::primary_txt);
+    disp->drawXbm((disp->width() - 120) / 2, (disp->height() - 14) / 2, serenity_mark, 120, 14);
+  #else
   #ifdef ST7789
     disp->setTextSize(2);
   #endif
     disp->drawTextCentered(disp->width() / 2, 28, "Loading...");
+  #endif
     disp->endFrame();
   }
 #endif

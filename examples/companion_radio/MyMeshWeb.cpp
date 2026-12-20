@@ -351,6 +351,12 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     j.raw(","); j.key("time"); j.u32(getRTCClock()->getCurrentTime());
     j.raw(","); j.key("version"); j.str(FIRMWARE_VERSION);
     j.raw(","); j.key("serenityVersion"); j.str(SERENITY_VERSION);
+#ifdef DISPLAY_CLASS
+    if (ui_task.hasDisplay()) {
+      j.raw(","); j.key("screenInvert"); j.u32(_prefs.ui_invert);
+      j.raw(","); j.key("screenOff"); j.u32(_prefs.ui_auto_off_blank);
+    }
+#endif
     const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
     j.raw(","); j.key("build"); j.str(SERENITY_BUILD);
     j.raw(","); j.key("otaSize"); j.u32(slot ? slot->size : 0);

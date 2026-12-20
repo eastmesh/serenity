@@ -105,7 +105,15 @@ If the saved Wi-Fi can't be reached for a minute, the setup network opens again 
 
 The home screen shows **Setup 192.168.4.1** when the setup network is active and the radio hasn't joined Wi-Fi. Once connected, it shows the radio's address on your network. **Wi-Fi offline** means neither address is available.
 
-Short message previews use larger text when they fit. The display sleeps after one minute by default. E-ink panels can keep the last image visible while asleep. If your radio has a saved timeout, use `set ui.auto_off_delay 60` in the CLI to change it to one minute.
+On small displays, unread messages appear oldest first. A short press moves to the next message. Short previews use larger text when they fit.
+
+Under **Settings → Device**, choose what happens after the idle timeout (one minute by default).
+
+- **Show clock** keeps the display active and updates the time each minute. It shows `--:--` until the clock is set. The clock moves slightly on OLED screens to spread wear. Small displays use the radio time zone (for example, `set tz.offset 5.5` for UTC+05:30). The T-Deck uses its own time zone setting.
+- **Turn screen off** saves power. E-ink screens refresh to white before powering down, even with unread messages or inverted colours.
+- **Invert device display** swaps light and dark colours on the radio. The browser theme stays the same.
+
+Press the wake button once to return to the previous screen. If your radio has a saved timeout of zero, automatic sleep is disabled. Use `set ui.auto_off_delay 60` in the CLI to restore one minute, or set the timeout on the T-Deck itself.
 
 ### The setup network's sign-in page
 
@@ -157,19 +165,19 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
 `http://<device>/eink` is a plain black-and-white page for e-readers and old browsers (a Kindle, a PSP), working the same as Farscape's Kindle view. Browsers too old for the full page are sent there from the sign-in page, and the sign-in page links to it.
 
 - It asks for a password only if you set one. Enable cookies to keep the session. It shares the full page's session.
-- The newest messages come first, eight to a page, with large **Earlier**, **Later** and **Latest** buttons, day headings and markers for quiet gaps. Conversation types are shown by border: solid for a channel, dashed for a DM, double for a room. **Not confirmed** and **Failed** show under your direct messages.
+- Each page shows up to eight messages in chronological order, oldest first, with large **Earlier**, **Later** and **Latest** buttons, day headings and markers for quiet gaps. Conversation types are shown by border: solid for a channel, dashed for a DM, double for a room. **Not confirmed** and **Failed** show under your direct messages.
 - Tap a conversation at the bottom to show only that one; it then has **Write a message**.
 - Each message has **Reply**, which opens a plain form quoting it. In a channel or room the reply starts with `@[name]`. If it can't be sent (too long, or the radio is busy) the form comes back with the reason and your text.
 - The latest page checks for new messages every 10 seconds and redraws only when something changed, so e-ink doesn't flash in between. Older pages never move while you read them. Turn this off from the footer; browsers without JavaScript refresh the latest page once a minute instead.
 - Times are in 24-hour format, in the time zone set in **Settings → E-reader page** (or `set web.tz`). It's a fixed offset, so change it when the clocks change.
 
-![The e-reader page: black-and-white messages, newest first, with Earlier and Refresh buttons, conversation borders and a Reply button under each](./_assets/companion_web_eink.png)
+![The e-reader page: black-and-white messages, oldest first, with Earlier and Refresh buttons, conversation borders and a Reply button under each](./_assets/companion_web_eink.png)
 
-![Timeline: a row per conversation against a 12-hour ruler, with an opened message showing its time](./_assets/companion_web_timeline.png)
+![Timeline showing messages by conversation and time](./_assets/companion_web_timeline.png)
 
 ![Contacts, with each contact's type, route and when it was last heard](./_assets/companion_web_contacts.png)
 
-![Settings: Wi-Fi with the device's own network kept on, and the e-reader page's time zone](./_assets/companion_web_settings.png)
+![Device settings with idle clock and display inversion controls](./_assets/companion_web_settings.png)
 
 Direct messages are marked **Not confirmed** when no acknowledgement arrives and **Failed** when they couldn't be sent. A missing acknowledgement doesn't prove the message wasn't received.
 
@@ -222,7 +230,7 @@ The screen has four tabs along the top, **Timeline**, **Chats**, **Contacts** an
     - **Trackball speed**: slow, normal or fast.
     - **Touch screen**: off ignores touches (the trackball and keyboard still work). **Calibrate the touch screen** is here too.
     - **Reset settings** (click twice) puts these back, apart from the radio.
-- New messages light the screen and show for a few seconds at the bottom (not on the Timeline while it follows the newest messages, where they appear in their row); Settings can turn either off. Tap one to dismiss it. The screen goes dark after a minute without a key or touch (Settings changes how long); any key, touch or trackball move wakes it without acting on it.
+- New messages light the screen and show for a few seconds at the bottom (not on the Timeline while it follows the newest messages, where they appear in their row); Settings can turn either off. Tap one to dismiss it. After a minute without input, the screen shows the clock or turns off, according to the web display settings. Any key, touch or trackball move wakes it without acting on it.
 - Text is drawn smoothed in DejaVu Serif (rendered into the firmware by `tools/build-tdeck-fonts.py`). The fonts only have plain letters, digits and punctuation. Accented letters are shown without their accents, and emoji and other scripts show as a small box. Typing is limited to what the keyboard gives (Alt and Sym for digits and symbols).
 - If taps land in the wrong place (or the screen is the other way round), choose **Device**, **Settings**, then **Calibrate the touch screen** with the trackball, and tap the middle of each of the three crosses. The result is kept on the device. Touch hasn't been tried on hardware yet, so this is the fix if it's off. The bottom of the Device tab says whether the touch screen and keyboard were found.
 - There's no sound. After a restart the messages kept from before count as read.
@@ -254,6 +262,8 @@ These work from the CLI in a MeshCore app and from the serial rescue console.
 | `set wifi.clear` | Forget the network |
 | `get wifi.status` | Connection, address and signal |
 | `wifi.reconnect` | Reconnect now |
+| `get ui.invert` / `set ui.invert 0\|1` | Use normal (0) or inverted (1) device colours |
+| `get ui.auto_off_blank` / `set ui.auto_off_blank 0\|1` | Show the clock (0) or turn the screen off (1) when idle |
 | `get setup.ap` / `set setup.ap on\|off` | Setup network state, and whether it may open (`on` also stops keeping it on) |
 | `set setup.ap always` | Keep the device's network on, with its password (set that first) |
 | `set setup.ap.pwd <password>` | The password it uses while kept on: 8 to 63 characters |

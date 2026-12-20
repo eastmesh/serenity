@@ -75,6 +75,7 @@ public:
   #ifndef EINK_MAX_PARTIAL_REFRESH
     #define EINK_MAX_PARTIAL_REFRESH 0
   #endif
+  uint8_t ui_invert = 0;
   uint8_t ui_show_clock = UI_SHOW_CLOCK;
   uint32_t ui_auto_off_delay = AUTO_OFF_MILLIS / 1000;
   int32_t ui_backlight_delay = 5;
@@ -273,6 +274,7 @@ private:
   	def("off_keep_msgs", _parent->ui_auto_off_keep_msgs);
     def("nd_name", _parent->ui_nd_name);
     def("gps_act", _parent->ui_gps_action);
+    def("invert", _parent->ui_invert);
     }
   public:
     UI_Prefs(NodePrefs* parent) : _parent(parent) {}

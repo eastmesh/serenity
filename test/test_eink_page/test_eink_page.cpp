@@ -75,11 +75,11 @@ FakeSource twenty() {
 
 }  // namespace
 
-TEST(EinkPage, LatestPageShowsNewestFirst) {
+TEST(EinkPage, LatestPageShowsOldestFirst) {
   FakeSource s = twenty();
   std::string html = page(s, "");
   std::vector<std::string> want;
-  for (int i = 19; i >= 12; i--) want.push_back("m" + std::to_string(i));
+  for (int i = 12; i <= 19; i++) want.push_back("m" + std::to_string(i));
   EXPECT_EQ(texts(html), want);
   EXPECT_NE(html.find("href=\"/eink?before=1765359520.13\">\xE2\x97\x80 Earlier</a>"), std::string::npos) << html;
   EXPECT_NE(html.find(">Refresh</a>"), std::string::npos);
@@ -89,7 +89,7 @@ TEST(EinkPage, LatestPageShowsNewestFirst) {
 TEST(EinkPage, PagesMoveThroughTimeInOrder) {
   FakeSource s = twenty();
   std::vector<std::string> want;
-  for (int i = 11; i >= 4; i--) want.push_back("m" + std::to_string(i));
+  for (int i = 4; i <= 11; i++) want.push_back("m" + std::to_string(i));
   std::string earlier = page(s, "before=1765359520.13");
   EXPECT_EQ(texts(earlier), want);
   EXPECT_NE(earlier.find(">Later \xE2\x96\xB6</a>"), std::string::npos);
@@ -108,7 +108,7 @@ TEST(EinkPage, SameSecondMessagesOrderById) {
   FakeSource s;
   s.msgs.push_back(Msg{9, kNow, 0, false, 0, "A", "newer id"});
   s.msgs.push_back(Msg{3, kNow, 0, false, 0, "A", "older id"});
-  EXPECT_EQ(texts(page(s, "")), (std::vector<std::string>{"newer id", "older id"}));
+  EXPECT_EQ(texts(page(s, "")), (std::vector<std::string>{"older id", "newer id"}));
 }
 
 TEST(EinkPage, FilterEscapingAndReplies) {

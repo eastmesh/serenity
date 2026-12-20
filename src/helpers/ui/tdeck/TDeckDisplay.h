@@ -30,6 +30,8 @@ public:
   void flush();
   // Forget what the panel shows, so the next flush sends everything.
   void invalidate() { _sent_valid = false; }
+  // Adafruit initializes this panel with INVON for its normal colours.
+  void setInverted(bool inverted) { _panel.invertDisplay(!inverted); }
   void setBacklight(bool on);
   bool backlightOn() const { return _backlight; }
   // The backlight's brightness, 1 (dimmest) to kBrightnessLevels. The T-Deck's backlight driver takes it as a

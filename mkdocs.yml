@@ -9,8 +9,8 @@ docs_dir: docs
 
 theme:
   name: material
-  logo: _assets/farscape.png
-  favicon: _assets/farscape.png
+  logo: _assets/serenity.png
+  favicon: _assets/serenity.png
   features:
     - content.action.edit
     - content.code.copy

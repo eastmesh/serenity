@@ -2349,6 +2349,18 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
     return true;
   }
 #ifdef DISPLAY_CLASS
+#ifdef FARSCAPE_WEB
+  if (strncmp(command, "set ui.invert ", 14) == 0) {
+    _prefs.ui_invert = atoi(command + 14) ? 1 : 0;
+    savePrefs();
+    sprintf(reply, "> now %d", _prefs.ui_invert);
+    return true;
+  }
+  if (strcmp(command, "get ui.invert") == 0) {
+    sprintf(reply, "> %d", _prefs.ui_invert);
+    return true;
+  }
+#endif
   if (memcmp(command, "set ui.show_clock", 17) == 0) {
     _prefs.ui_show_clock = atoi(&command[17]) ? 1 : 0;
     savePrefs();

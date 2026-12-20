@@ -75,8 +75,12 @@ void SH1106Display::clear()
 
 void SH1106Display::startFrame(ColorVal bkg)
 {
-  display.clearDisplay(); // TODO: apply 'bkg'
-  _color = SH110X_WHITE;
+  display.clearDisplay();
+  if (bkg) {
+    setColor(bkg);
+    fillRect(0, 0, width(), height());
+  }
+  _color = UIColor::primary_txt;
   display.setTextColor(_color);
   display.setTextSize(1);
   display.cp437(true); // Use full 256 char 'Code Page 437' font
