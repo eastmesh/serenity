@@ -39,6 +39,24 @@ class WebRadioTests(unittest.TestCase):
         with urlopen(req, timeout=5) as response:
             return json.load(response)
 
+    def test_room_login(self):
+        room = next(c["key"] for c in self.mock.CONTACTS if c["type"] == 3)
+        query = {"key": room}
+        for key, body, status in [(room, "é".encode() * 8, 400), (room, b"a\0b", 400),
+                                  ("bad", b"", 400), (self.mock.CONTACTS[0]["key"], b"", 404)]:
+            with self.assertRaises(HTTPError) as err:
+                self.api("room-login", {"key": key}, body)
+            self.assertEqual(err.exception.code, status)
+        for password, result in [(b"wrong", "rejected"), (b"", "accepted"), (b"cafe", "accepted")]:
+            sent = self.api("room-login", query, password)
+            self.assertEqual(sent["state"], "waiting")
+            with self.assertRaises(HTTPError) as err:
+                self.api("room-login", query)
+            self.assertEqual(err.exception.code, 409)
+            self.mock.dev["room_login"] = (room, sent["id"], 0, self.mock.dev["room_login"][3])
+            reply = self.api("room-login", query, None)
+            self.assertEqual(reply, {"id": sent["id"], "state": result})
+
     def test_display_validation(self):
         values = dict(timeout=120, font=2, privacy=1, start=22, end=7, dashboard=1, step=10, partial=8)
         self.api("display", values)

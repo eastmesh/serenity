@@ -475,6 +475,47 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     return true;
   }
 
+  if (strcmp(op, "room-login") == 0) {
+    char hex[2 * PUB_KEY_SIZE + 2];
+    uint8_t key[PUB_KEY_SIZE];
+    if (!queryValue(query, "key", hex, sizeof(hex)) || strlen(hex) != 2 * PUB_KEY_SIZE ||
+        !mesh::Utils::fromHex(key, PUB_KEY_SIZE, hex)) {
+      error(j, status, 400, "Invalid room key");
+      return true;
+    }
+    ContactInfo* room = lookupContactByPubKey(key, PUB_KEY_SIZE);
+    if (!room || room->type != ADV_TYPE_ROOM) {
+      error(j, status, 404, "Choose a saved room server");
+      return true;
+    }
+    if (is_post) {
+      if (body_len > 15 || !isValidUtf8(body, body_len)) {
+        error(j, status, 400, "Room passwords must be at most 15 UTF-8 bytes");
+        return true;
+      }
+      if (roomLogin.state == RoomLogin::Waiting) {
+        error(j, status, 409, "Another room login is pending");
+        return true;
+      }
+      uint32_t timeout;
+      if (sendLogin(*room, body, timeout) == MSG_SEND_FAILED) {
+        error(j, status, 503, "Could not send room login");
+        return true;
+      }
+      // Like CMD_SEND_LOGIN, reserve the next response. Never retain the password.
+      clearPendingReqs();
+      memcpy(roomLogin.key, key, PUB_KEY_SIZE);
+      roomLogin.deadline = futureMillis(timeout + 5000);
+      roomLogin.state = RoomLogin::Waiting;
+      ++roomLogin.id;
+    }
+    static const char* const states[] = {"idle", "waiting", "accepted", "rejected", "timeout", "interrupted", "full"};
+    const bool same = memcmp(roomLogin.key, key, PUB_KEY_SIZE) == 0;
+    j.raw("{"); j.key("id"); j.u32(same ? roomLogin.id : 0);
+    j.raw(","); j.key("state"); j.str(states[same ? roomLogin.state : RoomLogin::Idle]); j.raw("}");
+    return true;
+  }
+
   if (!is_post && strcmp(op, "contacts") == 0) {
     char v[12];
     int offset = queryValue(query, "offset", v, sizeof(v)) ? atoi(v) : 0;

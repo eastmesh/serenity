@@ -841,6 +841,24 @@ class Handler(BaseHTTPRequestHandler):
                                 "hops": dev["autoadd_hops"]},
                     "mqtt": {"unlocked": dev["mqtt"]["unlocked"]},
                     "channels": dev["channels"]})
+            if op == "room-login":
+                key = arg("key", "").lower()
+                if not re.fullmatch("[a-f0-9]{64}", key):
+                    return self.send(400, {"error": "Invalid room key"})
+                if not any(c["key"] == key and c["type"] == 3 for c in CONTACTS):
+                    return self.send(404, {"error": "Choose a saved room server"})
+                room, attempt, ready, result = dev.get("room_login", ("", 0, 0, "idle"))
+                if post:
+                    if len(body) > 15 or b"\0" in body or body.decode("utf-8", "ignore").encode() != body:
+                        return self.send(400, {"error": "Room passwords must be at most 15 UTF-8 bytes"})
+                    if time.monotonic() < ready:
+                        return self.send(409, {"error": "Another room login is pending"})
+                    room, attempt, ready = key, attempt + 1, time.monotonic() + 0.5
+                    result = "accepted" if body in (b"", b"cafe") else "rejected"
+                    dev["room_login"] = room, attempt, ready, result
+                if key != room:
+                    return self.send(200, {"id": 0, "state": "idle"})
+                return self.send(200, {"id": attempt, "state": "waiting" if time.monotonic() < ready else result})
             if not post and op == "contacts":
                 off = int(arg("offset", 0))
                 items = CONTACTS[off:off + 4]  # small pages, to exercise paging

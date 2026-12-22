@@ -722,6 +722,21 @@ uint8_t MyMesh::onContactRequest(const ContactInfo &contact, uint32_t sender_tim
 }
 
 void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, uint8_t len) {
+#if defined(FARSCAPE_WEB)
+  if (roomLogin.state == RoomLogin::Waiting && contact.type == ADV_TYPE_ROOM &&
+      memcmp(roomLogin.key, contact.id.pub_key, PUB_KEY_SIZE) == 0) {
+    if (len >= 6 && data[4] == RESP_SERVER_LOGIN_OK) {
+      roomLogin.state = RoomLogin::Accepted;
+      if (data[5]) {
+        if (startConnection(contact, uint16_t(data[5]) * 16)) roomLogin.nextKeepAliveCheck = futureMillis(1000);
+        else roomLogin.state = RoomLogin::Full;
+      }
+    } else {
+      roomLogin.state = len >= 6 && !memcmp(data + 4, "OK", 2) ? RoomLogin::Accepted : RoomLogin::Rejected;
+    }
+    return;
+  }
+#endif
   uint32_t tag;
   memcpy(&tag, data, 4);
 
@@ -2696,6 +2711,14 @@ void MyMesh::checkSerialInterface() {
 }
 
 void MyMesh::loop() {
+#if defined(FARSCAPE_WEB)
+  if (roomLogin.state == RoomLogin::Waiting && millisHasNowPassed(roomLogin.deadline))
+    roomLogin.state = RoomLogin::Timeout;
+  if (roomLogin.nextKeepAliveCheck && millisHasNowPassed(roomLogin.nextKeepAliveCheck)) {
+    checkConnections();
+    roomLogin.nextKeepAliveCheck = futureMillis(1000);
+  }
+#endif
   BaseChatMesh::loop();
 
   if (_cli_rescue) {

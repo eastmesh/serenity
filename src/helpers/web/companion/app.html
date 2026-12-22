@@ -884,7 +884,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var sub = kindLabel(current);
     var c = current.charAt(0) === "d" ? contacts[current.slice(2)] : null;
     if (c) sub += " · " + (c.direct ? "direct route" : "flood") + " · " + ago(c.heard);
-    if (c && c.type === 3) sub += " · sign in from a MeshCore app to receive posts";
+    if (c && c.type === 3) sub += " · ⋯ → Log in to room";
     else if (current.charAt(0) === "d" && !c) sub += " · not in the device's contacts";
     $("convSub").textContent = sub;
     $("convMenuBtn").classList.remove("hidden");
@@ -1308,6 +1308,61 @@ nav button[aria-pressed=true]{background:var(--active)}
     return false;
   }
   var KIND_NAMES = { 1: "contact", 2: "repeater", 3: "room server", 4: "sensor" };
+  function roomLogin(ct) {
+    openSheet(ct.name, "Room server login", function (box) {
+      var form = box.appendChild(el("form", "stack"));
+      var label = form.appendChild(el("label", "", "Room password (leave blank for guest access)"));
+      label.htmlFor = "roomPassword";
+      var input = form.appendChild(el("input"));
+      input.id = "roomPassword";
+      input.type = "password";
+      input.autocomplete = "off";
+      form.appendChild(el("div", "note", "Up to 15 UTF-8 bytes. Use a trusted Wi-Fi network. The connection to this radio is plain HTTP."));
+      var result = form.appendChild(el("div", ""));
+      result.setAttribute("role", "status");
+      var submit = form.appendChild(el("button", "primary", "Log in"));
+      submit.type = "submit";
+      sheetButton(form, "Close", "", closeSheet);
+      var params = {key:ct.key};
+      function failed(err) {
+        result.textContent = err.message;
+        input.disabled = submit.disabled = false;
+      }
+      function report(data) {
+        if (!form.isConnected) return;
+        if (data.state === "waiting") {
+          result.textContent = "Waiting for the room server…";
+          setTimeout(function () {
+            if (!form.isConnected) return;
+            apiJson("room-login", params).then(function (reply) {
+              if (reply.id !== data.id) throw new Error("Another login replaced this request.");
+              report(reply);
+            }).catch(failed);
+          }, 1500);
+        } else if (data.state === "accepted" || data.state === "full") {
+          result.textContent = data.state === "full" ? "Logged in, but the radio has no free keep-alive slots." : "Logged in.";
+          submit.hidden = input.hidden = label.hidden = true;
+          sheetButton(form, "Open chat", "primary", function () {
+            closeSheet();
+            openConversation("d:" + ct.key);
+          }).focus();
+        } else {
+          failed(new Error(data.state === "timeout" ? "No reply from the room server." :
+            data.state === "rejected" ? "The room server rejected the login." : "Login interrupted."));
+        }
+      }
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        if (submit.disabled) return;
+        if (bytes(input.value) > 15) return failed(new Error("Password exceeds 15 UTF-8 bytes."));
+        input.disabled = submit.disabled = true;
+        result.textContent = "Sending login…";
+        apiJson("room-login", params, input.value).then(report).catch(failed);
+        input.value = "";
+      };
+    });
+  }
+
   function rowMenu(key) {
     var isChannel = key.charAt(0) === "c";
     var ct = isChannel ? null : contacts[key.slice(2)];
@@ -1318,6 +1373,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     openSheet(title, sub, function (box) {
       var st = el("div", "stack");
       box.appendChild(st);
+      if (ct && ct.type === 3) sheetButton(st, "Log in to room", "primary", function () { roomLogin(ct); });
       conversationTools(st,key,ct,chattable);
       if (chattable && key !== current) sheetButton(st, "Open chat", "", function () { closeSheet(); openConversation(key); });
       if (hasHistory) sheetButton(st, "Delete message history", "danger", function () { closeSheet(); deleteHistory(key, title); });

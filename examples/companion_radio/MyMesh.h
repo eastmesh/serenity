@@ -190,6 +190,9 @@ protected:
   bool getChannelForSave(uint8_t channel_idx, ChannelDetails& ch) override { return getChannel(channel_idx, ch); }
 
   void clearPendingReqs() {
+#if defined(FARSCAPE_WEB)
+    if (roomLogin.state == RoomLogin::Waiting) roomLogin.state = RoomLogin::Interrupted;
+#endif
     pending_login = pending_status = pending_telemetry = pending_discovery = pending_req = 0;
   }
 
@@ -285,6 +288,14 @@ private:
 
   DataStore* _store;
   NodePrefs _prefs;
+#if defined(FARSCAPE_WEB)
+  struct RoomLogin {
+    enum State { Idle, Waiting, Accepted, Rejected, Timeout, Interrupted, Full } state = Idle;
+    uint8_t key[PUB_KEY_SIZE] = {};
+    uint32_t id = 0, deadline = 0;
+    uint32_t nextKeepAliveCheck = 0;
+  } roomLogin;
+#endif
   uint32_t pending_login;
   uint32_t pending_status;
   uint32_t pending_telemetry, pending_discovery;   // pending _TELEMETRY_REQ
