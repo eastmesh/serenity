@@ -312,3 +312,7 @@ python3 tools/build-companion-panel.py
 to regenerate `src/helpers/web/CompanionPanelHtml.h`, and commit both. To try the page without a device, run `python3 tools/companion-panel-mock.py` and open `http://127.0.0.1:8080/`. The mock answers the same requests as the firmware, with made-up contacts and traffic. With `--setup-network` it starts with no Wi-Fi saved, as on the setup network: `/portal` is the landing page, and requests sent with another site's `Host` header (a phone's check, such as `curl -H 'Host: captive.apple.com' http://127.0.0.1:8080/hotspot-detect.html`) get the captive portal's answers. After **Save and connect** it takes a few seconds to "join" and keeps the setup network up for five minutes.
 
 The page avoids features missing from Safari 15 (iOS 15), such as `<dialog>`, `color-mix()` and `dvh` units, and falls back where `requestSubmit()` is missing.
+
+## Aquarium test builds
+
+See [Aquarium](aquarium.md) for supported boards, setup, visits and recovery.

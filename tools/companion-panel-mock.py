@@ -818,6 +818,20 @@ class Handler(BaseHTTPRequestHandler):
                     radio.update(values)
                     dev["cfg"] += 1
                 return self.send(200, {"ok": True})
+            if op == "pet":
+                p = dev.setdefault("pet", dict(enabled=0,host=0,food=60,happy=75,dirt=1,age=15,colour=0,
+                    stage="Fry",status="Home",sleep=0,phase=0,guest=0,events=8))
+                if post:
+                    a = arg("action")
+                    if a in ("enable","disable"): p.update(enabled=int(a=="enable"),host=0)
+                    elif a in ("host","close"): p["host"]=int(a=="host")
+                    elif a=="feed": p.update(food=min(100,p["food"]+20),happy=min(100,p["happy"]+5))
+                    elif a=="clean": p["dirt"]=0
+                    elif a=="colour": p["colour"]=(p["colour"]+1)%6
+                    elif a=="visit": p.update(phase=3,status="Visiting")
+                    elif a=="recall": p.update(phase=0,status="Returned")
+                    else: return self.send(409,{"error":"Unavailable"})
+                return self.send(200,p)
             if not post and op == "state":
                 connected = wifi_connected()
                 return self.send(200, {

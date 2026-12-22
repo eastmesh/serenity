@@ -267,6 +267,24 @@ nav button[aria-pressed=true]{background:var(--active)}
 
   <div class="main hidden" id="settings">
     <div class="page">
+<!--pet-start-->
+      <section id="tank">
+        <h3>Aquarium</h3>
+        <div class="note">Choose Show clock under display settings to see your fish when idle. Visits use direct messages. Aquarium RX keeps a copy and returns your fish.</div>
+        <div class="row"><button id="petPower">Enable pet</button><button id="petHost">Allow visitors</button></div>
+        <div id="petBody" hidden>
+          <div style="background:linear-gradient(#124965,#092136);border-radius:12px;margin:12px 0;overflow:hidden">
+            <canvas id="reef" width="600" height="144" style="display:block;width:100%"></canvas>
+          </div>
+          <div id="petStats" role="status"></div>
+          <div class="row"><button data-care="feed">Feed</button><button data-care="clean">Clean</button><button data-care="colour">Change colour</button></div>
+          <div class="row"><select id="petPeer" aria-label="Destination" style="min-width:0;max-width:100%"></select></div>
+          <div class="row"><button data-care="visit">Visit</button><button data-care="recall">Recall</button><button data-care="recover" hidden>Recover locally</button></div>
+          <div class="note">Hatches after five minutes. Sleeps from 21:00 to 07:00 local time. Hosting accepts visits from contacts.</div>
+        </div>
+        <div class="out-line" id="petError"></div>
+      </section>
+<!--pet-end-->
       <section>
         <h3>Device</h3>
         <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button id="saveName">Save</button></div>
@@ -2224,6 +2242,65 @@ nav button[aria-pressed=true]{background:var(--active)}
   setInterval(function () { if (tl.live && !tl.down && !document.hidden) renderTimeline(); }, 1000);
 
   // ---------- tabs
+/*pet-start*/
+  var fishState, petBusy = false, lastPeers = "";
+  function paintFish() {
+    if (!fishState || !fishState.enabled || document.hidden || !$("tank").offsetWidth) return;
+    var p = fishState, c = $("reef").getContext("2d"), t = Date.now()/1000;
+    c.clearRect(0,0,600,144);
+    c.strokeStyle = "#60bcc6";
+    for(var i=1;i<16;i++){
+      c.beginPath(); c.arc(i*39,148-(i*53+t*17)%157,2+i%4,0,7); c.stroke();
+    }
+    function swim(y,col,phase) {
+      var a=t/4+phase, x=300+230*Math.sin(a);
+      c.save(); c.translate(x,y+5*Math.sin(3*a)); c.scale(Math.cos(a)<0?-1:1,1);
+      c.fillStyle=col;
+      c.beginPath(); c.moveTo(-20,0); c.lineTo(-48,-16); c.lineTo(-48,16); c.fill();
+      c.beginPath(); c.ellipse(0,0,32,19,0,0,7); c.fill();
+      c.fillStyle="#092136"; c.fillRect(13,-7,6,6); c.restore();
+    }
+    if(p.phase<2) {
+      if(p.age<5){ c.fillStyle="#fff7dd"; c.beginPath(); c.ellipse(300,90,14,19,0,0,7); c.fill(); }
+      else swim(p.guest?42:72,["#fa5245","#ff8f26","#facf3d","#52d69c","#1fa3d4","#b56ee3"][p.colour],p.sleep?-t/4:0);
+    }
+    if(p.guest)swim(105,"#9feede",3);
+  }
+  function updatePet(action) {
+    if(petBusy || (!action && (document.hidden || !$("tank").offsetWidth))) return;
+    petBusy=true;
+    apiJson("pet", action?{action:action}:null,action?(action==="visit"?$("petPeer").value:"1"):undefined).then(function(p){
+      fishState=p;
+      $("petPower").textContent=p.enabled?"Disable pet":"Enable pet";
+      $("petHost").hidden=!p.enabled;
+      $("petHost").textContent=p.host?"Close to visitors":"Allow visitors";
+      $("petBody").hidden=!p.enabled;
+      $("petStats").textContent=p.stage+" · "+p.age+" min · "+p.status+(p.sleep?" · Asleep":"")+(p.guest?" · Guest visiting":"")+" · Food "+p.food+"% · Happiness "+p.happy+"% · Waste "+p.dirt+" · Messages "+p.events;
+      var keys=Object.keys(contacts), list=$("petPeer");
+      if(lastPeers!==keys.join()) {
+        var prev=list.value; lastPeers=keys.join(); list.innerHTML="";
+        keys.forEach(function(k){list.add(new Option(contacts[k].name||k.slice(0,12),k));});
+        if(keys.indexOf(prev)>=0)list.value=prev;
+      }
+      document.querySelectorAll("[data-care]").forEach(function(b){
+        var a=b.dataset.care;
+        b.disabled=(a==="visit" && (!list.value || p.phase || p.sleep || p.age<5)) ||
+          (a==="recall" && (!p.phase || p.phase===4)) || (a==="feed" && (p.sleep || p.phase>=2)) || (a==="colour" && !!p.phase);
+        if(a==="recover")b.hidden=p.phase!==5;
+      });
+      if(action)$("petError").textContent="";
+      paintFish();
+    }).catch(function(e){$("petError").textContent=e.message;}).finally(function(){petBusy=false;});
+  }
+  $("petPower").onclick=function(){updatePet(fishState && fishState.enabled?"disable":"enable");};
+  $("petHost").onclick=function(){updatePet(fishState && fishState.host?"close":"host");};
+  document.querySelectorAll("[data-care]").forEach(function(b){b.onclick=function(){
+    if(b.dataset.care!=="recover" || confirm("Recover locally? The remote copy may remain visible."))updatePet(b.dataset.care);
+  };});
+  $("tabSettings").addEventListener("click",function(){setTimeout(function(){updatePet();},50);});
+  setInterval(function(){updatePet();},5000);
+  setInterval(paintFish,100);
+/*pet-end*/
   function showTab(name) {
     ["chats", "timeline", "contacts", "settings"].forEach(function (t) {
       $(t).classList.toggle("hidden", t !== name);

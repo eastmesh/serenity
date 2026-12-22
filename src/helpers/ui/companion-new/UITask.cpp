@@ -1,3 +1,6 @@
+#ifdef SERENITY_PET
+#include <helpers/ui/PetScreen.h>
+#endif
 #include "UITask.h"
 #include <helpers/ui/ScreenLayout.h>
 #include <helpers/TxtDataHelpers.h>
@@ -1212,13 +1215,22 @@ bool UITask::isButtonPressed() const {
 
 void UITask::renderSleepClock() {
   if (_sleeping && (int32_t)(millis() - _next_refresh) < 0) return;
-  _next_refresh = millis() + 1000;
+  #ifdef SERENITY_PET
+    _next_refresh = millis() + (pet.s.enabled ? 250 : 1000);
+
+#else
+    _next_refresh = millis() + 1000;
+#endif
   const uint32_t now = rtc_clock.getCurrentTime();
   const uint32_t local = now + (int32_t)(_node_prefs->tz_offset * 3600.0f);
   const bool paper = _display->isEink();
   const int step = paper && _node_prefs->ui_clock_step ? _node_prefs->ui_clock_step : 1;
   const uint32_t minute = local / 60 / step * step;
-  if (_sleeping && minute == _clockMinute) return;
+  if (_sleeping && minute == _clockMinute
+#ifdef SERENITY_PET
+        && !pet.s.enabled
+#endif
+       ) return;
   _sleeping = true;
   _clockMinute = minute;
   auto preview = static_cast<MsgPreviewScreen*>(msg_preview);
@@ -1241,6 +1253,10 @@ void UITask::renderSleepClock() {
   const int unread = getMsgCount();
 #else
   const int unread = preview->unreadCount();
+#endif
+#ifdef SERENITY_PET
+  if (pet.s.enabled) drawPet(*_display,time,unread);
+  else
 #endif
   screen::drawClock(*_display, layout, paper, dx, dy, time, dashboard, pct, wifi, unread);
   if (dashboard && paper) preview->dashboard(*_display, layout);

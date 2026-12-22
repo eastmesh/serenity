@@ -43,6 +43,10 @@ def compress(html: bytes) -> bytes:
     return gzip.compress(html, compresslevel=9, mtime=0)
 
 
+def base_app(html):
+    return re.sub(rb"^(?:<!--|/\*)pet-start.*?pet-end(?:-->|\*/)\n", b"", html, flags=re.M | re.S)
+
+
 def build() -> str:
     parts = [
         "#pragma once\n\n"
@@ -53,7 +57,14 @@ def build() -> str:
     ]
     for name, filename in PAGES:
         html = (SRC / filename).read_bytes()
+        if filename == "app.html":
+            parts.append("#ifdef SERENITY_PET\n")
+            parts.append(c_array("kPetAppGz", compress(html)))
+            parts.append("#define kCompanionPanelAppGz kPetAppGz\n#define kCompanionPanelAppGzLen kPetAppGzLen\n#else\n")
+            html = base_app(html)
         parts.append(c_array(name, compress(html)))
+        if filename == "app.html":
+            parts.append("#endif\n")
     return "".join(parts)
 
 
@@ -73,7 +84,12 @@ def main() -> None:
         except (OSError, EOFError):
             stored = {}
         for name, filename in PAGES:
-            if stored.get(name) != (SRC / filename).read_bytes():
+            expected = (SRC / filename).read_bytes()
+            if filename == "app.html":
+                if stored.get("kPetAppGz") != expected:
+                    sys.exit("Rebuild pet page")
+                expected = base_app(expected)
+            if stored.get(name) != expected:
                 sys.exit(f"{OUT.relative_to(ROOT)} is out of date: run tools/build-companion-panel.py")
         return
     text = build()

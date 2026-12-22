@@ -4,6 +4,9 @@
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
+#ifdef SERENITY_PET
+#include <helpers/ui/SerenityPet.h>
+#endif
 
 #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
 #define HAS_ESP_MDNS
@@ -399,8 +402,44 @@ static void loopDuringDisplayRefresh() {
 }
 #endif
 
+#ifdef SERENITY_PET
+#include <Preferences.h>
+SerenityPet pet;
+static void petLoop() {
+  static Preferences prefs;
+  static bool ready = false;
+  static uint32_t writeAt = 0;
+  uint32_t now = millis();
+  if (!ready) {
+    if (!prefs.begin("serenityPet", false)) return;
+    ready = true;
+    SerenityPet::Save saved;
+    if (prefs.getBytesLength("state") == sizeof(saved) &&
+        prefs.getBytes("state", &saved, sizeof(saved)) == sizeof(saved) &&
+        saved.version == 1 && saved.id && saved.colour < 6) pet.s = saved;
+    else pet.s.id = esp_random() | 1;
+    pet.minute = now;
+  }
+  pet.tick(now, rtc_clock.getCurrentTime(), the_mesh.farscape.tzMinutes());
+  if (pet.s.enabled) {
+    pet.poll(now, [](const uint8_t* key, const char* msg) {
+      auto c = the_mesh.lookupContactByPubKey(key, 32);
+      uint32_t ack, timeout;
+      if (c) the_mesh.sendMessage(*c, rtc_clock.getCurrentTime(), 0, msg, ack, timeout);
+    });
+  }
+  if (pet.dirty && int32_t(now-writeAt)>=0) {
+    pet.dirty = prefs.putBytes("state", &pet.s, sizeof(pet.s)) != sizeof(pet.s);
+    writeAt = now + 5000;
+  }
+}
+#endif
+
 void loop() {
   loopCore();
+#ifdef SERENITY_PET
+  petLoop();
+#endif
 #ifdef DISPLAY_CLASS
   ui_task.loop();
 #endif

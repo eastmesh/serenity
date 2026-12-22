@@ -1,3 +1,6 @@
+#ifdef SERENITY_PET
+#include <helpers/ui/PetScreen.h>
+#endif
 // The on-device chat for the LilyGo T-Deck (TDECK_DEVICE_UI builds): see helpers/ui/tdeck/UITask.h.
 //
 // Four tabs (Timeline, Chats, Contacts, Device) and a conversation view, drawn at the screen's full 320x240
@@ -164,7 +167,11 @@ const uint8_t kKeyLight[] = {0, 40, 120, 255};
 constexpr int kKeyLightCount = 4;
 enum SettingRow : uint8_t {
   kSetRadio, kSetText, kSetBright, kSetKeys, kSetTimeout, kSetWake, kSetPopups, kSetClock, kSetZone, kSetTime,
-  kSetBall, kSetTouch, kSetCalib, kSetReset, kSettingRows
+  kSetBall, kSetTouch, kSetCalib, kSetReset,
+#ifdef SERENITY_PET
+  kPetOn, kPetFeed, kPetClean, kPetColour, kPetHosting, kPetPeer, kPetTravel,
+#endif
+  kSettingRows
 };
 constexpr int kSettingRowH = 22;
 constexpr int kSettingVisible = (H - kHeaderH - 2 - kFooterH) / kSettingRowH;
@@ -697,11 +704,20 @@ struct UITask::State {
   // The screen and the keyboard's light go off; any key, click or touch brings them back.
   void showClock() {
     if (clock_visible && (long)(millis() - next_clock_check) < 0) return;
+    #ifdef SERENITY_PET
+    next_clock_check = millis() + (pet.s.enabled ? 250 : 1000);
+
+#else
     next_clock_check = millis() + 1000;
+#endif
     const uint32_t t = now();
     const int tz = mesh->farscape.tzMinutes();
     const uint32_t minute = t / 60 + tz;
-    if (clock_visible && minute == clock_minute) return;
+    if (clock_visible && minute == clock_minute
+#ifdef SERENITY_PET
+        && !pet.s.enabled
+#endif
+       ) return;
     clock_visible = true;
     clock_minute = minute;
     input.setKeyboardLight(0);
@@ -709,6 +725,13 @@ struct UITask::State {
     formatTime(t, t, tz, true, text, sizeof(text));
     display->startFrame(kBg);
     display->setColor(kText);
+#ifdef SERENITY_PET
+    if (pet.s.enabled) {
+      drawPet(*display,text,-1);
+      display->endFrame();
+      return;
+    }
+#endif
     display->setTextSize(8);
     display->drawTextCentered(W / 2, H / 2 - 32, text);
     if (mesh->getNodePrefs()->ui_dashboard) {
@@ -1239,6 +1262,10 @@ struct UITask::State {
   unsigned long screenTimeoutMs() const { return kTimeouts[opt.timeout]; }
 
   // What a setting shows on the right.
+#ifdef SERENITY_PET
+  int petPeer = -1;
+  uint8_t petKey[32] = {};
+#endif
   mutable char value_buf[32];
   const char* settingValue(int row) const {
     switch (row) {
@@ -1271,6 +1298,25 @@ struct UITask::State {
       case kSetPopups: return opt.popups ? "On" : "Off";
       case kSetBall: return kBallNames[opt.ball];
       case kSetTouch: return opt.touch ? (touch.found() ? "On" : "On (not found)") : "Off";
+#ifdef SERENITY_PET
+      case kPetOn: return pet.s.enabled ? pet.life() : "Off";
+      case kPetFeed:
+        snprintf(value_buf,sizeof value_buf,"%u%%",pet.s.food);
+        return pet.sleeping ? "Sleeping" : value_buf;
+      case kPetClean: return pet.s.dirt ? "Needs cleaning" : "Clean";
+      case kPetColour: {
+        static const char* const names[]={"Coral","Tangerine","Gold","Mint","Lagoon","Orchid"};
+        return names[pet.s.colour];
+      }
+      case kPetHosting: return pet.s.hosting ? "Open" : "Closed";
+      case kPetPeer: {
+        auto c = petPeer<0 ? nullptr : mesh->lookupContactByPubKey(petKey,32);
+        if (!c) return "Select contact";
+        snprintf(value_buf,sizeof value_buf,"%.18s",c->name);
+        return value_buf;
+      }
+      case kPetTravel: return pet.result;
+#endif
       case kSetReset: return reset_armed ? "Click again to reset" : "";
       default: return "";
     }
@@ -1298,6 +1344,46 @@ struct UITask::State {
   // Changes a setting to its next (dir > 0) or previous value, or runs it. `sideways`: from rolling or the
   // arrow keys rather than a click or tap.
   void changeSetting(int row, int dir, bool sideways = false) {
+#ifdef SERENITY_PET
+    if (row>=kPetOn && row<=kPetTravel) {
+      reset_armed=false;
+      if (row==kPetOn) {
+        if (pet.phase!=pet.Home || pet.visitor==pet.Present || pet.visitor==pet.Reserved) {
+          showToast("Finish the visit first",kWarn); return;
+        }
+        pet.s.enabled=!pet.s.enabled;
+        if (!pet.s.enabled) pet.s.hosting=0;
+      } else if (!pet.s.enabled) {showToast("Enable Aquarium first",kWarn);return;}
+      else if (row==kPetFeed) pet.feed();
+      else if (row==kPetClean) pet.s.dirt=0;
+      else if (row==kPetColour && pet.phase==pet.Home) pet.s.colour=(pet.s.colour+6+dir)%6;
+      else if (row==kPetHosting) pet.s.hosting=!pet.s.hosting;
+      else if (row==kPetPeer) {
+        int count=mesh->getNumContacts();
+        ContactInfo c;
+        for(int j=0;j<count;j++){
+          petPeer=(petPeer+count+dir)%count;
+          if(mesh->getSavedContact(petPeer,c)){
+            memcpy(petKey,c.id.pub_key,32);
+            return;
+          }
+        }
+        petPeer=-1;
+        showToast("Add a contact first",kWarn);
+      } else if (row==kPetTravel && !sideways) {
+        if (pet.phase==pet.Recall) return;
+        if (pet.phase!=pet.Home) pet.recall(millis());
+        else if (pet.sleeping || pet.s.age<5) showToast("Wait for hatch or wake",kWarn);
+        else if (petPeer<0 || !mesh->lookupContactByPubKey(petKey,32)) showToast("Choose a destination",kWarn);
+        else {
+          pet.setName(mesh->getNodePrefs()->node_name);
+          pet.start(petKey,esp_random()|1,millis());
+        }
+      }
+      pet.dirty=true;
+      return;
+    }
+#endif
     const bool was_armed = reset_armed;
     reset_armed = false;
     auto step = [dir](uint8_t& v, int count) { v = (uint8_t)((v + count + (dir > 0 ? 1 : -1)) % count); };
@@ -1494,7 +1580,11 @@ struct UITask::State {
     static const char* const kLabels[kSettingRows] = {
         "Radio preset",   "Text size",     "Brightness",   "Keyboard light",  "Screen turns off after",
         "Wake for new messages", "New message pop-ups", "Clock", "Time zone", "Date and time",
-        "Trackball speed", "Touch screen", "Calibrate the touch screen", "Reset settings"};
+        "Trackball speed", "Touch screen", "Calibrate the touch screen", "Reset settings",
+#ifdef SERENITY_PET
+        "Aquarium", "Feed", "Clean", "Fish colour", "Allow visitors", "Destination", "Visit / recall",
+#endif
+    };
     const int max_top = kSettingRows - kSettingVisible;
     if (settings_top > max_top) settings_top = max_top;
     if (settings_top < 0) settings_top = 0;
