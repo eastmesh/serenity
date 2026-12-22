@@ -11,6 +11,7 @@
 #include <helpers/ui/ScreenLayout.h>
 #include <helpers/ui/tdeck/RadioPresets.h>
 #include <helpers/TxtDataHelpers.h>
+#include <helpers/UTF8Helpers.h>
 
 namespace {
 
@@ -166,23 +167,7 @@ void error(Json& j, int* status, int code, const char* message) {
 
 // True when the `len` bytes of `s` are whole UTF-8 characters with no NUL.
 bool isValidUtf8(const char* s, size_t len) {
-  size_t i = 0;
-  while (i < len) {
-    unsigned char c = static_cast<unsigned char>(s[i]);
-    size_t extra;
-    if (c == 0) return false;
-    if (c < 0x80) extra = 0;
-    else if ((c >> 5) == 0x6) extra = 1;
-    else if ((c >> 4) == 0xE) extra = 2;
-    else if ((c >> 3) == 0x1E) extra = 3;
-    else return false;
-    if (extra > 0 && i + extra >= len) return false;  // cut short
-    for (size_t k = 1; k <= extra; k++) {
-      if ((static_cast<unsigned char>(s[i + k]) >> 6) != 0x2) return false;
-    }
-    i += extra + 1;
-  }
-  return true;
+  return len == 0 || mesh::validUtf8PrefixLength(s, len) == len;
 }
 
 const char* statusName(uint8_t st) {
@@ -508,8 +493,7 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
         error(j, status, 503, "Could not send room login");
         return true;
       }
-      // Like CMD_SEND_LOGIN, reserve the next response. Never retain the password.
-      clearPendingReqs();
+      // Match this room by full key without cancelling unrelated serial requests.
       memcpy(roomLogin.key, key, PUB_KEY_SIZE);
       roomLogin.deadline = futureMillis(timeout + 5000);
       roomLogin.state = RoomLogin::Waiting;

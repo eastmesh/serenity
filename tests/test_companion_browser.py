@@ -2,7 +2,9 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import runpy
 import shutil
+import tempfile
 import sys
 import threading
 import unittest
@@ -14,7 +16,7 @@ except ImportError:
 
 
 @unittest.skipUnless(sync_playwright and shutil.which("chromium"), "requires Playwright and Chromium")
-class BrowserUpdateTests(unittest.TestCase):
+class CompanionBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         tools = Path(__file__).resolve().parents[1] / "tools"
@@ -25,12 +27,22 @@ class BrowserUpdateTests(unittest.TestCase):
             spec.loader.exec_module(mock)
         finally:
             sys.path.pop(0)
+        # Exercise the exact HTML/JS bundled on the radio, including script compaction.
+        generator = runpy.run_path(str(tools / "build-companion-panel.py"))
+        bundled = generator["stored_pages"](generator["OUT"].read_text())
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        mock.PAGES = Path(folder.name)
+        for name, filename in generator["PAGES"]:
+            if str(filename).endswith(".html"):
+                (mock.PAGES / filename).write_bytes(bundled[name])
         server = mock.ThreadingHTTPServer(("127.0.0.1", 0), mock.Handler)
         cls.addClassCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cls.addClassCleanup(server.shutdown)
         cls.base = f"http://127.0.0.1:{server.server_port}"
         cls.build = mock.BUILD
+        cls.mock = mock
         pw = sync_playwright().start()
         cls.addClassCleanup(pw.stop)
         cls.browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
@@ -94,3 +106,42 @@ class BrowserUpdateTests(unittest.TestCase):
         self.assertEqual(uploads[0]["x-firmware-build"], self.build)
         self.assertTrue(all("x-auth-token" not in h and "referer" not in h for h in requests))
         page.close()
+
+    def test_drafts_and_background_reads(self):
+        for touch in (False, True):
+            with self.subTest(touch=touch):
+                page = self.browser.new_page(has_touch=touch, is_mobile=touch,
+                                             viewport={"width": 375 if touch else 1200, "height": 790})
+                self.addCleanup(page.close)
+                page.set_default_timeout(12000)
+                page.route("https://**/*", lambda route: route.abort())
+                click = page.tap if touch else page.click
+                page.goto(self.base + "/")
+                click('.conv[data-key="c:0"]')
+                page.fill("#text", "First draft")
+                click("#tabTimeline")
+                page.fill("#tlText", "Edited on timeline")
+                click("#tabContacts")
+                click('.contact:has-text("Alice") button:text-is("Message")')
+                click("#tabTimeline")
+                self.assertEqual(page.input_value("#tlText"), "Edited on timeline")
+                click("#tlCount")
+                self.assertEqual(page.input_value("#largeInput"), "Edited on timeline")
+                page.fill("#largeInput", "Edited in big bubble")
+                click('#sheet button:text-is("Close")')
+                self.assertEqual(page.input_value("#tlText"), "Edited in big bubble")
+                click("#tabSettings")
+                page.fill("#setName", "Unsaved name")
+                page.locator("#setName").blur()
+                click("#tabSettings")
+                incoming = "While in settings " + str(touch)
+                with self.mock.lock:
+                    key = self.mock.CONTACTS[0]["key"]
+                    msg = self.mock.add(peer=key, name="Alice", text=incoming)
+                page.locator("#msgs .text").filter(has_text=incoming).first.wait_for(state="attached")
+                self.assertLess(self.mock.dev["reads"]["d"].get(key[:16], 0), msg["seq"])
+                self.assertEqual(page.input_value("#setName"), "Unsaved name")
+                with page.expect_response(lambda r: "op=read&" in r.url):
+                    click("#tabChats")
+                self.assertEqual(self.mock.dev["reads"]["d"][key[:16]], msg["seq"])
+                page.close()

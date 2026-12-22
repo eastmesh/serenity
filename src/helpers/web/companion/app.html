@@ -699,6 +699,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       all.forEach(function (c) { contacts[c.key] = c; });
       renderConversations();
       renderContacts();
+      if (state) renderAway();
       if (current) renderHead();
     }).catch(function () {});
   }
@@ -741,7 +742,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       // Compact once per batch when another client clears a long conversation.
       if (removed) store.msgs = store.msgs.filter(function (m) { return byId[m.id] === m; });
       store.cursor = r.cursor;
-      if (changed) { persist(); if(state)health(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
+      if (changed) { persist(); if(refreshBubble)refreshBubble(); if(state)health(); renderConversations(); if (current) renderMessages(); renderTimeline(); }
       // channels or settings changed by a MeshCore app, the device's screen or another browser
       if (state && r.cfg != null && r.cfg !== state.cfg) { state.cfg = r.cfg; loadState(); }
       // contacts added, removed or changed (renamed, a favourite, a new route or advert) in an app or on the radio
@@ -913,12 +914,10 @@ nav button[aria-pressed=true]{background:var(--active)}
 
   // ---------- one conversation
   function openConversation(key) {
-    saveDraft();
     current = key;
     showTab("chats");
     $("chats").classList.add("in-conv");
     $("composer").classList.remove("hidden");
-    $("text").value = store.drafts[key] || "";
     renderHead();
     renderMessages(true);
     renderConversations();
@@ -1021,9 +1020,10 @@ nav button[aria-pressed=true]{background:var(--active)}
       box.appendChild(b);
     });
     if (jump || atBottom) box.scrollTop = box.scrollHeight;
+    if (document.hidden || $("chats").classList.contains("hidden")) return;
     var maxN = list.length ? list[list.length - 1].n : 0;
     if (maxN > (store.lastSeen[current] || 0)) { store.lastSeen[current] = maxN; persist(); }
-    if (!document.hidden) sendRead(current);
+    sendRead(current);
   }
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); }); }
@@ -1037,6 +1037,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   function insertText(s) {
     var t = $("text");
     t.value = s + t.value;
+    saveDraft(CH);
     t.focus();
     updateCount();
   }
@@ -1156,7 +1157,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     });
   }
   wireComposer(CH);
-  $("backBtn").addEventListener("click", function () { saveDraft(); current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
+  $("backBtn").addEventListener("click", function () { current = null; $("chats").classList.remove("in-conv"); renderConversations(); });
   $("convSearch").addEventListener("input", renderConversations);
   $("markAllRead").addEventListener("click", markAllRead);
   $("addChannelBtn").addEventListener("click", newChatSheet);
@@ -1174,7 +1175,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   }
 
   // ---------- sheets: a small modal of our own, since Safari before 15.4 has no <dialog>
-  var sheetReturn = null;
+  var sheetReturn = null, refreshBubble = null;
   function largeEditor(box, key, message) {
     box.classList.add("reader", "out");
     box.style.borderLeftColor = "var(--accent)";
@@ -1226,6 +1227,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       prev.setAttribute("aria-label", "Previous message");
       next.setAttribute("aria-label", "Next message");
       sheetButton(nav, "Reply", "primary", function () {
+        refreshBubble = null;
         nav.remove();
         body.onpointerdown = body.onpointerup = null;
         largeEditor(box, key, list[index]);
@@ -1246,6 +1248,14 @@ nav button[aria-pressed=true]{background:var(--active)}
         box.scrollTop = 0;
       }
       step(0);
+      refreshBubble = function () {
+        var selected = list[index];
+        list = store.msgs.filter(function (m) { return convKey(m) === key; });
+        index = list.indexOf(selected);
+        if (index < 0) return closeSheet();
+        prev.disabled = index === 0;
+        next.disabled = index === list.length - 1;
+      };
       box.onkeydown = function (e) {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
@@ -1276,15 +1286,16 @@ nav button[aria-pressed=true]{background:var(--active)}
     h.id = "sheetTitle";
     box.appendChild(h);
     if (sub) box.appendChild(el("p", "sub", sub));
-    build(box);
     sheetReturn = document.activeElement;
     $("sheetBack").classList.remove("hidden");
+    build(box);
     // On a phone, focusing a text box would raise the keyboard over the sheet: focus the sheet itself there.
     var first = window.matchMedia("(pointer:coarse)").matches ? box : box.querySelector("input,textarea,select,button:not([disabled])");
     if (first) first.focus();
   }
   function closeSheet() {
     if (!sheetOpen()) return;
+    refreshBubble = null;
     $("sheetBack").classList.add("hidden");
     $("sheet").classList.remove("reader", "out");
     $("sheet").style.borderLeftColor = "";
@@ -1822,7 +1833,9 @@ nav button[aria-pressed=true]{background:var(--active)}
       $("screenInvert").checked = !!state.screenInvert;
     }
     fillDisplay(); health(); renderAway();
-    if (document.activeElement !== $("setName")) $("setName").value = state.name;
+    var name=$("setName");
+    if (name.value===name.defaultValue) name.value=state.name;
+    name.defaultValue=state.name;
     var r = state.radio;
     renderRadio(r);
     $("radioInfo").textContent = r.freq + " MHz · BW " + r.bw + " kHz · SF" + r.sf + " · CR 4/" + r.cr + " · " + r.tx + " dBm · key " + state.key.slice(0, 8) + "…";
@@ -1830,7 +1843,9 @@ nav button[aria-pressed=true]{background:var(--active)}
     $("wifiInfo").textContent = w.connected ? "Connected to " + w.ssid + " at http://" + w.ip + "/."
       : w.ssid ? "Trying to connect to " + w.ssid + "." + (w.setupNetwork ? " The setup network is open." : "")
       : "No network set." + (w.setupNetwork ? " You're on the setup network." : "");
-    if (document.activeElement !== $("wifiSsid") && !$("wifiSsid").value) $("wifiSsid").value = w.ssid;
+    var ssid=$("wifiSsid");
+    if (ssid.value===ssid.defaultValue) ssid.value=w.ssid;
+    ssid.defaultValue=w.ssid;
     $("setupAp").checked = w.setupNetworkAllowed || !!w.apAlways;
     $("setupAp").disabled = !!w.apAlways;
     renderOwnNetwork(w);
@@ -1975,6 +1990,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   $("saveName").addEventListener("click", function () {
     var v = $("setName").value.trim();
     if (!v) return;
+    $("setName").value = v;
     show("deviceOut", cli("set name " + v)).then(loadState).catch(function () {});
   });
   $("advertZero").addEventListener("click", function () { show("deviceOut", apiJson("advert", { flood: 0 }, "").then(function () { return "Advert sent to nearby nodes"; })).catch(function () {}); });
@@ -1983,7 +1999,10 @@ nav button[aria-pressed=true]{background:var(--active)}
     var ssid = $("wifiSsid").value.trim(), pwd = $("wifiPwd").value;
     if (!ssid) { $("wifiOut").textContent = "Enter the network name."; return; }
     if (!confirm("Connect the device to " + ssid + "? This page may lose the device while it changes network.")) return;
-    show("wifiOut", cli("set wifi.pwd " + pwd).then(function () { return cli("set wifi.ssid " + ssid); })).then(function (r) {
+    show("wifiOut", cli("set wifi.pwd " + pwd).then(function (reply) {
+      if (/^Err/.test(reply)) throw new Error(reply);
+      return cli("set wifi.ssid " + ssid);
+    })).then(function (r) {
       $("wifiPwd").value = "";
       if (!/^Err/.test(r)) watchWifi(ssid);
     }).catch(function () {});
@@ -2272,7 +2291,6 @@ nav button[aria-pressed=true]{background:var(--active)}
     return list;
   }
   function selectTrack(key) {
-    saveDraft(TL);
     tl.key = key;
     tlPersist();
     loadDraft(TL);
@@ -2500,7 +2518,13 @@ nav button[aria-pressed=true]{background:var(--active)}
     if (name === "timeline") { loadDraft(TL); renderTimeline(); }
     if (name === "chats" && current) loadDraft(CH);
   }
-  $("tabChats").addEventListener("click", function () { showTab("chats"); });
+  function resumeChat() {
+    if (current && !$("chats").classList.contains("hidden")) {
+      renderMessages();
+      renderConversations();
+    }
+  }
+  $("tabChats").addEventListener("click", function () { showTab("chats"); resumeChat(); });
   $("tabTimeline").addEventListener("click", function () { showTab("timeline"); });
   $("tabContacts").addEventListener("click", function () { showTab("contacts"); });
   $("tabSettings").addEventListener("click", function () { showTab("settings"); loadPresets(); loadState(); });
@@ -2748,7 +2772,7 @@ nav button[aria-pressed=true]{background:var(--active)}
   // Hidden tabs already poll for config and contact revisions every 15 seconds.
   setInterval(function () { if (!document.hidden) loadState(); }, 20000);
   setInterval(function () { if (!document.hidden) loadContacts(); }, 120000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { resumeChat(); poll(); } });
 })();
 </script>
 </body>
