@@ -84,10 +84,46 @@ nav button[aria-pressed=true]{background:var(--active)}
 .readerNav .count{align-self:center}
 .readerNav .count.near,.composer .count.near{color:var(--bad)}
 .sending{font-size:12px;color:var(--muted);padding:0 12px 6px;background:var(--surface)}
-.page{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
-.page section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 auto 14px;max-width:640px}
-.page h3{margin:0 0 10px;font-size:15px}
-.page h4{margin:18px 0 8px;font-size:14px}
+#settings{justify-content:center}
+#settingsMenu{width:224px;overflow:auto;padding:20px 12px}
+#settingsMenu h2{font-size:20px;margin:0 10px}
+#settingsJump{display:none}
+#settingsLinks h4{margin:18px 10px 4px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+#settingsLinks button{display:block;background:none;border:0;text-align:left;width:100%;font-size:14px}
+#settingsLinks button:hover{background:var(--button)}
+#settingsLinks button[aria-current]{background:var(--active);font-weight:600}
+.page{flex:1;min-width:0;max-width:740px;overflow-y:auto;padding:18px;scroll-padding-top:18px;-webkit-overflow-scrolling:touch}
+.page section{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;margin:0 0 16px;overflow-wrap:anywhere}
+.page h3{margin:0 0 16px;font-size:18px}
+.page h4{margin:18px 0 10px;font-size:14px}
+.page .note{line-height:1.5}
+.page p.note{margin:8px 0 14px}
+.page section>:last-child{margin-bottom:0}
+.page .out-line:empty{display:none}
+.page .row{margin-bottom:12px}
+.page .row label:not(.check){width:38%;min-width:150px}
+.page .row>select,.page .row>input{min-width:0;flex:1;max-width:100%}
+.page button{min-height:40px}
+.page .row label.check{align-items:flex-start;padding:4px 0}
+.page input[type=checkbox]{accent-color:var(--accent);margin:1px 0}
+#awayStatus p{white-space:pre-wrap}
+#health .note{margin:0}
+@media(max-width:800px){
+  #settings{flex-direction:column}
+  #settingsMenu{width:100%;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--surface);flex:none}
+  #settingsMenu h2{font-size:17px;margin:0}
+  #settingsLinks{display:none}
+  #settingsJump{display:block;max-width:65%}
+  .page{width:100%;margin:auto;padding:12px;scroll-padding-top:12px}
+  .page section{padding:14px}
+}
+@media(max-width:540px){
+  .page .row label:not(.check){width:100%}
+  .page .row>input,.page .row>select{min-width:120px}
+  .page .row{gap:5px 8px}
+  .page .row button{min-height:44px}
+  #advertZero,#advertFlood{flex:1;padding:5px}
+}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
 .row label{min-width:120px;color:var(--muted);font-size:14px}
 .row label.check{min-width:0;display:flex;gap:8px;align-items:center;color:var(--ink)}
@@ -276,15 +312,27 @@ nav button[aria-pressed=true]{background:var(--active)}
   </div>
 
   <div class="main hidden" id="settings">
-    <div class="page">
-      <section>
-        <h3>Device</h3>
-        <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button id="saveName">Save</button></div>
+    <aside id="settingsMenu" aria-label="Settings sections">
+      <h2>Settings</h2>
+      <select id="settingsJump" aria-label="Jump to setting"><option value="">Jump to…</option></select>
+      <div id="settingsLinks"></div>
+    </aside>
+    <div class="page" id="settingsPage">
+      <section data-group="Device">
+        <h3>Name and adverts</h3>
+        <div class="row"><label for="setName">Name</label><input id="setName" maxlength="31"><button class="primary" id="saveName">Save</button></div>
         <div class="note" id="radioInfo"></div>
-        <div class="row" style="margin-top:10px"><button id="advertZero">Send advert (nearby)</button><button id="advertFlood">Send advert (flood)</button></div>
+        <div class="row" style="margin-top:10px"><button id="advertZero">Nearby advert</button><button id="advertFlood">Flood advert</button></div>
         <div class="out-line" id="deviceOut"></div>
       </section>
-      <section id="displayPanel" hidden>
+      <section data-group="Device">
+        <h3>Radio health</h3>
+        <div id="health"></div>
+        <h4>Messages in the last 24 hours</h4>
+        <div id="traffic" role="img"></div>
+        <p id="trafficNote" class="note"></p>
+      </section>
+      <section data-group="Device" id="displayPanel" hidden>
         <h3>Display</h3>
         <div id="screenOptions">
           <div id="preview" role="img" aria-label="Approximate idle screen preview">
@@ -299,7 +347,7 @@ nav button[aria-pressed=true]{background:var(--active)}
           <form id="displayForm">
             <div class="row"><label for="timeout">Idle timeout</label><select id="timeout"></select></div>
             <div class="row"><label for="font">Message size</label><select id="font"></select></div>
-            <div class="row"><label for="dashboard">Clock layout</label><select id="dashboard"><option value="1">Battery, Wi-Fi and unread messages</option><option value="0">Full-screen clock</option></select></div>
+            <div class="row"><label for="dashboard">Clock layout</label><select id="dashboard"><option value="1">Clock with status</option><option value="0">Full-screen clock</option></select></div>
             <div class="row"><label class="check"><input type="checkbox" id="privacy"> Hide previews until I press a button</label></div>
             <div class="row"><label for="start">Dark when idle</label><span class="night-times"><select id="start"></select> to <select id="end" aria-label="End of night"></select></span></div>
             <p class="note">Use the same hour twice to disable night mode. Times follow the radio’s time zone.</p>
@@ -313,32 +361,59 @@ nav button[aria-pressed=true]{background:var(--active)}
           <div class="out-line" id="displayOut" role="status"></div>
         </div>
       </section>
-      <section>
-        <h3>Radio health</h3>
-        <div id="health"></div>
-        <h4>Messages in the last 24 hours</h4>
-        <div id="traffic" role="img"></div>
-        <p id="trafficNote" class="note"></p>
+      <section data-group="Device">
+        <h3>Time zone and e-reader</h3>
+        <p class="note">The radio, browser and <a href="/eink" target="_blank">e-reader page</a> share this fixed time offset.</p>
+        <div class="row" style="margin-top:10px"><label for="tzSel">Time zone</label><select id="tzSel"></select><button class="primary" id="saveTz">Save</button></div>
+        <div class="out-line" id="tzOut"></div>
+      </section>
+      <section data-group="Messaging">
+        <h3>Auto-reply</h3>
+        <p class="note">Reply to DMs from all saved companions. For one person, use Auto-reply in their chat.</p>
+        <div id="awayStatus"></div>
+        <button id="awayAction">Set AFK message</button>
+        <div id="awayOut" class="out-line" role="status"></div>
+      </section>
+      <section data-group="Messaging">
+        <h3>Alerts</h3>
         <div class="row"><label for="dmTone">Direct message sound</label><select id="dmTone"></select></div>
         <div class="row"><label for="chTone">Channel sound</label><select id="chTone"></select></div>
         <div class="row"><label for="low">Low battery alert</label><select id="low"></select></div>
         <p class="note">Alerts play in this browser after interaction. Battery levels are estimated.</p>
       </section>
-      <section>
-        <h3>Auto-reply</h3>
-        <p class="note">Set an AFK message for all saved companions here, or choose Auto-reply in a companion’s chat for just that person.</p>
-        <div id="awayStatus"></div>
-        <button id="awayAction">Set AFK message</button>
-        <div id="awayOut" class="out-line" role="status"></div>
+      <section data-group="Messaging" id="contactsSettings">
+        <h3>Contacts</h3>
+        <p class="note" id="contactsInfo" style="margin:0 0 10px"></p>
+        <div class="row"><label class="check"><input type="checkbox" id="aaManual"> Only save the kinds of node ticked below</label></div>
+        <div class="row indent" id="aaTypes">
+          <label class="check"><input type="checkbox" data-bit="2"> Companions</label>
+          <label class="check"><input type="checkbox" data-bit="4"> Repeaters</label>
+          <label class="check"><input type="checkbox" data-bit="8"> Room servers</label>
+          <label class="check"><input type="checkbox" data-bit="16"> Sensors</label>
+        </div>
+        <div class="row"><label for="aaHops">Save nodes heard</label><select id="aaHops"></select></div>
+        <div class="row"><label class="check"><input type="checkbox" id="aaOverwrite"> When the list is full, replace the oldest contact that isn't a favourite</label></div>
+        <p class="note" id="aaRule" style="margin:0 0 8px"></p>
+        <div class="row"><button class="primary" id="saveAutoAdd">Save</button></div>
+        <p class="note">Contacts added manually in Chats are always saved.</p>
+        <div class="out-line" id="autoAddOut"></div>
       </section>
-      <section>
-        <h3>Backup and restore</h3>
-        <p class="note">Save your public contacts, browser groups, pins, alert preferences and display settings. The file contains names and public keys. It excludes messages, credentials, channel secrets and the radio identity.</p>
-        <div class="row"><button id="exportPrefs">Download backup</button><button id="pickBackup">Restore backup</button></div>
-        <input id="backupFile" type="file" accept=".json" hidden>
-        <div id="backupOut" class="out-line" role="status"></div>
+      <section data-group="Connections">
+        <h3>Wi-Fi</h3>
+        <div class="note" id="wifiInfo"></div>
+        <div class="row" style="margin-top:10px"><label for="wifiSsid">Network name</label><input id="wifiSsid" maxlength="32" autocomplete="off"></div>
+        <div class="row"><label for="wifiPwd">Password</label><input id="wifiPwd" type="password" maxlength="63" autocomplete="new-password"></div>
+        <div class="row"><button class="primary" id="saveWifi">Save and connect</button><button id="forgetWifi">Forget network</button></div>
+        <div class="row"><label class="check"><input type="checkbox" id="setupAp"> Open a setup network when Wi-Fi can't connect</label></div>
+        <p class="note">After switching networks, find the radio on your router. If it cannot connect, use the setup network.</p>
+        <div class="out-line" id="wifiOut"></div>
+        <h4>Setup network</h4>
+        <div class="row"><label class="check"><input type="checkbox" id="apAlways"> Keep it on, even when Wi-Fi works</label></div>
+        <div class="row indent"><label for="apPwd">Setup password</label><input id="apPwd" type="password" maxlength="63" autocomplete="new-password" placeholder="8 to 63 characters"><button class="primary" id="saveAp">Save</button></div>
+        <p class="note" id="apInfo"></p>
+        <div class="out-line" id="apOut"></div>
       </section>
-      <section>
+      <section data-group="Connections">
         <h3>Radio</h3>
         <p class="note">Match your local mesh and antenna band. Check local limits before transmitting. An external amplifier can raise output above the selected power.</p>
         <form id="radioForm">
@@ -356,51 +431,26 @@ nav button[aria-pressed=true]{background:var(--active)}
         </form>
         <div class="out-line" id="radioOut" role="status"></div>
       </section>
-      <section>
-        <h3>Wi-Fi</h3>
-        <div class="note" id="wifiInfo"></div>
-        <div class="row" style="margin-top:10px"><label for="wifiSsid">Network name</label><input id="wifiSsid" maxlength="32" autocomplete="off"></div>
-        <div class="row"><label for="wifiPwd">Password</label><input id="wifiPwd" type="password" maxlength="63" autocomplete="new-password"></div>
-        <div class="row"><button class="primary" id="saveWifi">Save and connect</button><button id="forgetWifi">Forget network</button></div>
-        <div class="row"><label class="check"><input type="checkbox" id="setupAp"> Open a setup network when Wi-Fi can't connect</label></div>
-        <p class="note">After you change Wi-Fi the device moves to the new network. Find it again from your router, or at the setup network's address if it can't connect.</p>
-        <div class="out-line" id="wifiOut"></div>
-        <h4>The device's own network</h4>
-        <div class="row"><label class="check"><input type="checkbox" id="apAlways"> Keep it on, even when Wi-Fi works</label></div>
-        <div class="row indent"><label for="apPwd">Its password</label><input id="apPwd" type="password" maxlength="63" autocomplete="new-password" placeholder="8 to 63 characters"><button id="saveAp">Save</button></div>
-        <p class="note" id="apInfo"></p>
-        <div class="out-line" id="apOut"></div>
+      <section data-group="Connections" id="mqttSection" class="hidden">
+        <h3>MQTT bridge</h3>
+        <div class="row"><label class="check"><input type="checkbox" id="mqttPage"> Show the MQTT bridge page</label></div>
+        <p class="note" id="mqttNote"></p>
+        <div class="out-line" id="mqttOut"></div>
       </section>
-      <section>
-        <h3>E-reader page</h3>
-        <p class="note">A plain black-and-white page for e-readers and old browsers (a Kindle or a PSP, say) is at <a href="/eink" target="_blank">/eink</a>. It signs in with the same password. Its times use this time zone.</p>
-        <div class="row" style="margin-top:10px"><label for="tzSel">Time zone</label><select id="tzSel"></select><button id="saveTz">Save</button></div>
-        <div class="out-line" id="tzOut"></div>
-      </section>
-      <section id="contactsSettings">
-        <h3>Contacts</h3>
-        <p class="note" id="contactsInfo" style="margin:0 0 10px"></p>
-        <div class="row"><label class="check"><input type="checkbox" id="aaManual"> Only save the kinds of node ticked below</label></div>
-        <div class="row indent" id="aaTypes">
-          <label class="check"><input type="checkbox" data-bit="2"> Companions</label>
-          <label class="check"><input type="checkbox" data-bit="4"> Repeaters</label>
-          <label class="check"><input type="checkbox" data-bit="8"> Room servers</label>
-          <label class="check"><input type="checkbox" data-bit="16"> Sensors</label>
-        </div>
-        <div class="row"><label for="aaHops">Save nodes heard</label><select id="aaHops"></select></div>
-        <div class="row"><label class="check"><input type="checkbox" id="aaOverwrite"> When the list is full, replace the oldest contact that isn't a favourite</label></div>
-        <p class="note" id="aaRule" style="margin:0 0 8px"></p>
-        <div class="row"><button id="saveAutoAdd">Save</button></div>
-        <p class="note">These decide which nodes the radio saves when it hears them advertise. Contacts you add with ＋ in Chats are always saved.</p>
-        <div class="out-line" id="autoAddOut"></div>
-      </section>
-      <section>
+      <section data-group="Maintenance">
         <h3>Web password</h3>
         <div class="row"><label for="newPwd">New password</label><input id="newPwd" type="password" minlength="4" maxlength="32" autocomplete="new-password"></div>
         <div class="row"><button id="savePwd">Set password</button><button id="removePwd" hidden>Remove password</button></div>
         <div class="out-line" id="pwdOut"></div>
       </section>
-      <section>
+      <section data-group="Maintenance">
+        <h3>Backup and restore</h3>
+        <p class="note">Save your public contacts, browser groups, pins, alert preferences and display settings. The file contains names and public keys. It excludes messages, credentials, channel secrets and the radio identity.</p>
+        <div class="row"><button id="exportPrefs">Download backup</button><button id="pickBackup">Restore backup</button></div>
+        <input id="backupFile" type="file" accept=".json" hidden>
+        <div id="backupOut" class="out-line" role="status"></div>
+      </section>
+      <section data-group="Maintenance">
         <h3>Firmware</h3>
         <p class="note" id="fwInfo"></p>
         <div class="row"><label class="check"><input type="checkbox" id="fwAuto" checked> Check GitHub for updates when opening this page</label></div>
@@ -410,17 +460,11 @@ nav button[aria-pressed=true]{background:var(--active)}
         <button id="rollback" hidden>Return to previous firmware</button>
         <h4>Manual upload</h4>
         <div class="row" style="margin-top:8px"><input type="file" id="fwFile" accept=".bin"><button id="fwUpload" disabled>Install</button></div>
-        <p class="note">Use the <b>firmware.bin</b> for this board (not the merged file). The device restarts when it's done.</p>
+        <p class="note">Choose this board’s unmerged <b>firmware.bin</b>. Installation restarts the radio.</p>
         <div class="out-line" id="fwOut" role="status"></div>
       </section>
-      <section id="mqttSection" class="hidden">
-        <h3>MQTT bridge</h3>
-        <div class="row"><label class="check"><input type="checkbox" id="mqttPage"> Show the MQTT bridge page</label></div>
-        <p class="note" id="mqttNote"></p>
-        <div class="out-line" id="mqttOut"></div>
-      </section>
-      <section>
-        <h3>Restart</h3>
+      <section data-group="Maintenance">
+        <h3>Restart and sign out</h3>
         <div class="row"><button id="reboot">Restart device</button><button id="signOut" hidden>Sign out</button></div>
       </section>
     </div>
@@ -1724,6 +1768,52 @@ nav button[aria-pressed=true]{background:var(--active)}
     });
   });
 
+  // Generate both menus from visible sections, including board-specific controls.
+  var settingsPage=$("settingsPage"), jump=$("settingsJump"), links=$("settingsLinks");
+  var panels=[], jumpPanel, jumpTop;
+  function jumpTo(panel){
+    panel.scrollIntoView({block:"start"});
+    panel.querySelector("h3").focus({preventScroll:true});
+    jumpPanel=panel;
+    jumpTop=settingsPage.scrollTop;
+    markSetting();
+  }
+  function settingsMenu(){
+    var visible=Array.prototype.filter.call(settingsPage.children,function(p){
+      return !p.hidden && !p.classList.contains("hidden");
+    });
+    if(visible.length===panels.length && visible.every(function(p,i){return p===panels[i];}))return;
+    panels=visible;
+    links.textContent="";jump.options.length=1;
+    var group;
+    panels.forEach(function(p,i){
+      var h=p.querySelector("h3"), title=h.textContent;
+      h.tabIndex=-1;
+      if(!group || group.label!==p.dataset.group){
+        group=jump.appendChild(el("optgroup"));
+        group.label=p.dataset.group;
+        links.appendChild(el("h4","",group.label));
+      }
+      group.appendChild(new Option(title,String(i)));
+      sheetButton(links,title,"",function(){jumpTo(p);});
+    });
+    markSetting();
+  }
+  jump.onchange=function(){if(jump.value)jumpTo(panels[+jump.value]);jump.value="";};
+  function markSetting(){
+    var line=settingsPage.getBoundingClientRect().top+36, i=0;
+    while(i+1<panels.length && panels[i+1].getBoundingClientRect().top<=line)i++;
+    if(settingsPage.scrollTop && settingsPage.scrollTop+settingsPage.clientHeight>=settingsPage.scrollHeight-1)i=panels.length-1;
+    if(jumpTop!==settingsPage.scrollTop)jumpPanel=null;
+    if(jumpPanel && panels.indexOf(jumpPanel)>=0)i=panels.indexOf(jumpPanel);
+    var buttons=links.querySelectorAll("button");
+    buttons.forEach(function(b,n){
+      if(n===i)b.setAttribute("aria-current","location");
+      else b.removeAttribute("aria-current");
+    });
+  }
+  settingsPage.onscroll=markSetting;
+
   function renderSettings() {
     if (!state) return;
     $("screenOptions").hidden = state.screenOff == null;
@@ -1748,6 +1838,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     renderAutoAdd();
     $("fwInfo").textContent = "Serenity " + state.serenityVersion + " · MeshCore " + state.version + " · " + state.build.replace(/_companion_radio_web$/, "") + ". Message history on the device: " + state.historySize + " messages.";
     renderMqtt();
+    settingsMenu();
   }
   // The device's own network, kept on with a WPA/WPA2 password so old devices can join it too.
   var apEdited = false;
@@ -1964,7 +2055,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var now = Date.now();
     fwTaps = now - fwTapAt < 1500 ? fwTaps + 1 : 1;
     fwTapAt = now;
-    if (fwTaps >= 7 && !mqttShown) { mqttShown = true; renderMqtt(); $("mqttSection").scrollIntoView({ block: "nearest" }); }
+    if (fwTaps >= 7 && !mqttShown) { mqttShown = true; renderMqtt(); settingsMenu(); jumpTo($("mqttSection")); }
   });
   function renderMqtt() {
     var m = state && state.mqtt;
@@ -2404,6 +2495,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       $(t).classList.toggle("hidden", t !== name);
       $("tab" + t.charAt(0).toUpperCase() + t.slice(1)).setAttribute("aria-pressed", t === name ? "true" : "false");
     });
+    if (name === "settings") markSetting();
     if (name === "contacts") { renderContacts(); loadContacts(); }
     if (name === "timeline") { loadDraft(TL); renderTimeline(); }
     if (name === "chats" && current) loadDraft(CH);

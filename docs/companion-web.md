@@ -115,7 +115,7 @@ Under **Settings → Display**, preview the idle screen and set the timeout, tex
 - **Turn screen off** clears e-ink to white before powering down. **Dark when idle** applies this same behaviour during the hours you select and can span midnight. Select matching hours to disable the schedule.
 - On supported e-ink displays, the dashboard keeps a preview of the latest message when privacy is off. Set the clock refresh interval and the number of partial updates between full refreshes.
 
-The browser, radio displays and e-reader use the time zone in **Settings → E-reader**. It is a fixed UTC offset. Adjust it when your local offset changes.
+The browser, radio displays and e-reader use the time zone in **Settings → Time zone and e-reader**. It is a fixed UTC offset. Adjust it when your local offset changes.
 
 ### The setup network's sign-in page
 
@@ -152,7 +152,7 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
 - **Big bubbles** are available in Chats and Timeline. Hold or right-click a message to enlarge it. In Chats you can also tap the message and choose **Enlarge**. Swipe sideways or use the arrow keys to read other messages in the same conversation. Choose **Reply** to write in large type, or tap the counter beside **Send** to enlarge a new message. Closing the editor keeps your draft.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
 - **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server, and **⋯** (or holding the row) opens the same menu as in Chats.
-- **Settings** has the device name, adverts, Wi-Fi (and keeping the device's own network on), the shared time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
+- **Settings** groups controls under Device, Messaging, Connections and Maintenance. Choose a section in the sidebar, or use **Jump to…** on narrow screens. The page has the device name, adverts, Wi-Fi (and keeping the device's own network on), the shared time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.
 - **Settings → Radio** lets you set up a node from a browser. Pick a regional preset or enter the frequency in MHz, bandwidth in kHz, spreading factor, coding rate and path hash size. Presets use the same list as the T-Deck. They retain your TX power and client repeat choice, and keep the saved path hash size if the preset omits it. Check your local mesh settings, antenna band and legal power limit. On amplified boards, including the Heltec V4, output can exceed the TX power setting.
     - Press **Save radio** and confirm to apply the settings immediately. Wi-Fi stays available if the new settings leave you unable to hear your mesh. **Discard edits** restores the latest saved values before you apply changes.
     - Client repeat only works on frequencies allowed by the firmware. If the new frequency is rejected, turn off client repeat or choose a permitted frequency.
@@ -176,7 +176,7 @@ The radio replies even when the browser is closed. Always-on replies survive a r
 
 ### Health, backup and recovery
 
-**Radio health** reports estimated battery level, uptime, free storage and memory, Wi-Fi strength, the radio noise floor and the most recent sample retained in browser history. The activity chart counts messages the browser has received over the last 24 hours. Set different sounds for direct and channel messages and opt into a low battery alert. Sounds require interaction with the page first.
+**Radio health** reports estimated battery level, uptime, free storage and memory, Wi-Fi strength, the radio noise floor and the most recent sample retained in browser history. The activity chart counts messages the browser has received over the last 24 hours. Under **Settings → Alerts**, set different sounds for direct and channel messages and opt into a low battery alert. Sounds require interaction with the page first.
 
 **Backup** exports public contacts, display settings and browser preferences. Restore adds missing contacts and applies the preferences. Keep the file private if contact names or public keys are sensitive. The export excludes messages, private keys, channel secrets and passwords.
 
@@ -191,7 +191,7 @@ When the radio has a previous firmware image recorded by its web updater, **Firm
 - Tap a conversation at the bottom to show only that one; it then has **Write a message**.
 - Each message has **Reply**, which opens a plain form quoting it. In a channel or room the reply starts with `@[name]`. If it can't be sent (too long, or the radio is busy) the form comes back with the reason and your text.
 - The latest page checks for new messages every 10 seconds and redraws only when something changed, so e-ink doesn't flash in between. Older pages never move while you read them. Turn this off from the footer; browsers without JavaScript refresh the latest page once a minute instead.
-- Times are in 24-hour format, in the time zone set in **Settings → E-reader page** (or `set web.tz`). It's a fixed offset, so change it when the clocks change.
+- Times are in 24-hour format, in the time zone set in **Settings → Time zone and e-reader** (or `set web.tz`). It's a fixed offset, so change it when the clocks change.
 
 ![The e-reader page: black-and-white messages, oldest first, with Earlier and Refresh buttons, conversation borders and a Reply button under each](./_assets/companion_web_eink.png)
 
