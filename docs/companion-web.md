@@ -59,7 +59,7 @@ None of these builds has been tested on hardware yet. They all compile, except t
 | Heltec Wireless Tracker | `Heltec_Wireless_Tracker_companion_radio_web` | ESP32-S3 | 160 |  |
 | Heltec Wireless Tracker V2 | `heltec_tracker_v2_companion_radio_web` | ESP32-S3 | 160 |  |
 | LilyGo T-Beam (SX1262 or SX1276) | `Tbeam_SX1262_companion_radio_web`<br>`Tbeam_SX1276_companion_radio_web` | ESP32 | 2,000 |  |
-| LilyGo T-Beam 1W | `LilyGo_TBeam_1W_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| LilyGo T-Beam 1W | `LilyGo_TBeam_1W_16MB_companion_radio_web`<br>`LilyGo_TBeam_1W_companion_radio_web` | ESP32-S3 | 2,000 | 16 MiB for new installs. Second target for legacy OTA. [Migration](local-builds.md#station-g3-and-t-beam-1w-migration) |
 | LilyGo T-Beam Supreme | `T_Beam_S3_Supreme_SX1262_companion_radio_web` | ESP32-S3 | 2,000 |  |
 | LilyGo T-Deck and T-Deck Plus (SX1262) | `LilyGo_TDeck_companion_radio_web` | ESP32-S3 | 2,000 | with [chat on the device](#chat-on-the-t-deck) |
 | LilyGo T-ETH Elite | `LilyGo_TETH_Elite_sx1262_companion_radio_web` | ESP32-S3 | 2,000 |  |
@@ -74,7 +74,7 @@ None of these builds has been tested on hardware yet. They all compile, except t
 | Nibble Zero Connect | `nibble_zero_connect_companion_radio_web` | ESP32-S3 | 160 |  |
 | RAK3112 | `RAK_3112_companion_radio_web` | ESP32-S3 | 160 |  |
 | Station G2 | `Station_G2_companion_radio_web` | ESP32-S3 | 2,000 |  |
-| Station G3 (ESP32) | `Station_G3_ESP32_companion_radio_web` | ESP32-S3 | 2,000 |  |
+| Station G3 (ESP32) | `Station_G3_ESP32_16MB_companion_radio_web`<br>`Station_G3_ESP32_companion_radio_web` | ESP32-S3 | 2,000 | 16 MiB for new installs. Second target for legacy OTA. [Migration](local-builds.md#station-g3-and-t-beam-1w-migration) |
 | Tenstar ESP32-C3 (SX1262 or SX1268) | `Tenstar_C3_sx1262_companion_radio_web`<br>`Tenstar_C3_sx1268_companion_radio_web` | ESP32-C3 | 160 | no screen |
 | ThinkNode M2 | `ThinkNode_M2_companion_radio_web` | ESP32-S3 | 160 |  |
 | ThinkNode M5 | `ThinkNode_M5_companion_radio_web` | ESP32-S3 | 160 |  |

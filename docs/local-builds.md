@@ -4,7 +4,15 @@ GitHub Actions builds firmware only when a release tag matching `v*` is pushed. 
 
 Each release build checks the compiled board identifier and both OTA slots with `python3 tools/check-ota.py <build>`. The release job publishes the usual binaries and checksums. For the latest stable release it then runs `tools/publish-ota.sh` from the checkout. This creates or fast-forwards the generated `ota` branch with the unmerged images and a `.serenity-ota` marker containing the tag. Reserve this branch for the workflow and permit pushes from GitHub Actions. It keeps Git history of published images.
 
-Each release job includes a size report showing the image size, OTA slot size and free space. The Station G3 defaults to a compact firmware profile for its existing 1,310,720-byte OTA slots. The compact profile disables the optional VL53L0X ranging and BME680 gas sensor drivers. Other boards default to the standard profile. Set `SERENITY_PROFILE=standard` or `SERENITY_PROFILE=compact` at build time. Check the resulting image with `tools/check-ota.py` before installing it, especially if you override the Station G3 default.
+Each release job includes a size report showing the image size, OTA slot size and free space. All targets use the standard profile except the legacy Station G3, which omits the optional VL53L0X ranging and BME680 gas sensor drivers to fit its 1,310,720-byte slots. You can override the profile with `SERENITY_PROFILE=standard` or `SERENITY_PROFILE=compact` at build time. Run `tools/check-ota.py` before installing any custom build.
+
+## Station G3 and T-Beam 1W migration
+
+For fresh installs on the [Station G3](https://wiki.bqvoy.com/en/devkits/station-g3) and [T-Beam 1W](https://lilygo.cc/products/t-beam-1w), choose the corresponding `_16MB_` target. Both use two 6.25 MiB application slots and a 3.375 MiB filesystem. The original targets retain the 4 MiB G3 and 8 MiB T-Beam layouts for existing installations.
+
+**Changing layouts requires a one-time USB flash.** Confirm the device has 16 MiB of flash. Back up your identity/private key and channel keys separately, export settings and contacts, and save any messages you need. The web backup alone is incomplete. Erase the flash and write the matching `-merged.bin` at `0x0`, then restore your data. This erases local data and relocates the filesystem. Use the same target for future OTA updates. To stay on the existing layout, keep using its original target.
+
+## Web assets and updates
 
 After editing the web pages, run `uv run --with zopfli python tools/build-companion-panel.py --compact` to keep them small. The generator removes standalone comment lines and indentation from eligible scripts before compression. It keeps line breaks and skips scripts containing template literals, line continuations or block comments. The pages share one cached copy of the wordmark. Enlarging slots in a new partition table does not change the partition table of devices already in use.
 

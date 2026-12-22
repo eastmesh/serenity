@@ -52,6 +52,8 @@ The page follows the system's light or dark setting.
 
 ## Supported boards
 
+For new Station G3 and T-Beam 1W installs, choose the 16 MB builds. Existing devices need a [USB migration](docs/local-builds.md#station-g3-and-t-beam-1w-migration) to use the larger slots. Legacy OTA builds remain available.
+
 There are web companion builds for 47 ESP32 boards (ESP32, ESP32-S3, ESP32-C3 and ESP32-C6), including:
 
 - **Heltec:** V2, V3, V4 and V4 R8 (OLED or TFT), Wireless Stick Lite V3, Wireless Tracker and Tracker V2, Wireless Paper, Vision Master E213, E290 and T190, CT62, RC32

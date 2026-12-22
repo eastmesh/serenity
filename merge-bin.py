@@ -51,7 +51,7 @@ env.AddCustomTarget(
 )
 # Keep deployed partition tables. The compact profile omits only the optional
 # time-of-flight ranging and gas sensors, retaining GPS and battery telemetry.
-profile = os.getenv("SERENITY_PROFILE", "compact" if env["PIOENV"].startswith("Station_G3_") else "standard")
+profile = os.getenv("SERENITY_PROFILE", env.GetProjectOption("custom_serenity_profile", "standard"))
 if profile not in ("standard", "compact"):
     raise ValueError("SERENITY_PROFILE must be standard or compact")
 if profile == "compact":
