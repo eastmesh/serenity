@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Serenity</title>
 <link rel="icon" type="image/png" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/favicon.ico">
 <style>
 :root{--ink:#ebeff2;--muted:#b8c4cd;--surface:#202326;--input:#262e33;--button:#293238;--border:#52616b;--body:#13171a;--lane:#14181a;--bubble:#1f2529;--out:#28413d;--active:#294c70;--accent:#7cdbc2;--accent-ink:#0d1f1a;--bad:#ff8a80;--warn:#ffcc80;--ok:#7cdbc2}
 @media (prefers-color-scheme:light){:root{--ink:#1c2328;--muted:#4f5d66;--surface:#ffffff;--input:#f2f5f7;--button:#e6ecef;--border:#b9c4cc;--body:#e9eef1;--lane:#f5f8f9;--bubble:#ffffff;--out:#d6efe8;--active:#cfe1f3;--accent:#1f7a66;--accent-ink:#ffffff;--bad:#b3261e;--warn:#8a5a00;--ok:#1f7a66}}
@@ -78,8 +79,10 @@ nav button[aria-pressed=true]{background:var(--active)}
 .composer{display:flex;gap:8px;align-items:flex-end;padding:8px 12px;padding-bottom:calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--border);background:var(--surface)}
 .composer textarea{flex:1;resize:none;min-height:40px;max-height:160px;border-width:2px;border-color:var(--ok)}
 .composer textarea.near{border-color:var(--bad)}
-.composer .count{font-size:12px;color:var(--muted);min-width:44px;text-align:right;padding-bottom:10px}
-.composer .count.near{color:var(--bad)}
+.composer .count{font-size:12px;color:var(--muted);min-width:44px;text-align:right;padding:0 3px;min-height:40px}
+.composer .count:before{content:"⤢ "}
+.readerNav .count{align-self:center}
+.readerNav .count.near,.composer .count.near{color:var(--bad)}
 .sending{font-size:12px;color:var(--muted);padding:0 12px 6px;background:var(--surface)}
 .page{flex:1;overflow-y:auto;padding:16px;-webkit-overflow-scrolling:touch}
 .page section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin:0 auto 14px;max-width:640px}
@@ -130,9 +133,16 @@ nav button[aria-pressed=true]{background:var(--active)}
 .clip.open .when{display:block}
 .tl-empty{color:var(--muted);padding:24px 16px}
 .composer .to{flex:none;max-width:30%;align-self:center;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:4px solid var(--track,var(--border));padding-left:6px}
-.conv,.contact{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.conv,.contact,.msg .text,.clip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .sheet-back{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}
 .sheet{width:100%;max-width:440px;max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.sheet.reader{max-width:760px;background:var(--bubble);border-left-width:5px;border-radius:22px;padding:clamp(14px,3vw,32px)}
+.sheet.reader.out{background:var(--out)}
+.sheet.reader .largeText{font-family:inherit;font-size:clamp(24px,4vw,42px);line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere;width:100%;margin:16px 0;touch-action:pan-y}
+.readerNav{display:flex;gap:8px;flex-wrap:wrap}
+.readerNav button{min-width:44px;min-height:44px}
+.readerNav button:last-child{margin-left:auto}
+.msg .actions{flex-wrap:wrap}
 .sheet:focus{outline:none}
 .sheet h3{margin:0 0 4px;font-size:17px;overflow-wrap:anywhere}
 .sheet h4{margin:14px 0 8px;font-size:14px}
@@ -226,7 +236,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       <div class="sending hidden"></div>
       <form class="composer hidden" id="composer">
         <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
-        <span class="count" id="count"></span>
+        <button type="button" class="count" id="count" title="Write in a big bubble" aria-label="Write in a big bubble"></button>
         <button class="primary" id="sendBtn" type="submit">Send</button>
       </form>
     </section>
@@ -246,7 +256,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       <form class="composer" id="tlComposer">
         <span class="to" id="tlTo"></span>
         <textarea id="tlText" rows="1" placeholder="Message" aria-label="Message"></textarea>
-        <span class="count" id="tlCount"></span>
+        <button type="button" class="count" id="tlCount" title="Write in a big bubble" aria-label="Write in a big bubble"></button>
         <button class="primary" type="submit">Send</button>
       </form>
     </section>
@@ -289,7 +299,7 @@ nav button[aria-pressed=true]{background:var(--active)}
           <form id="displayForm">
             <div class="row"><label for="timeout">Idle timeout</label><select id="timeout"></select></div>
             <div class="row"><label for="font">Message size</label><select id="font"></select></div>
-            <div class="row"><label class="check"><input type="checkbox" id="dashboard"> Battery, Wi-Fi and unread messages</label></div>
+            <div class="row"><label for="dashboard">Clock layout</label><select id="dashboard"><option value="1">Battery, Wi-Fi and unread messages</option><option value="0">Full-screen clock</option></select></div>
             <div class="row"><label class="check"><input type="checkbox" id="privacy"> Hide previews until I press a button</label></div>
             <div class="row"><label for="start">Dark when idle</label><span class="night-times"><select id="start"></select> to <select id="end" aria-label="End of night"></select></span></div>
             <p class="note">Use the same hour twice to disable night mode. Times follow the radio’s time zone.</p>
@@ -953,8 +963,11 @@ nav button[aria-pressed=true]{background:var(--active)}
         retry.addEventListener("click", function (e) { e.stopPropagation(); b.classList.remove("open"); queueParts(current, [m.text]); });
         actions.appendChild(retry);
       }
+      sheetButton(actions,"Enlarge","",function(e){ e.stopPropagation(); bigBubble(m); });
+      holdable(t, function () { bigBubble(m); });
       b.appendChild(actions);
       b.addEventListener("click", function () {
+        if (wasHeld(t)) return;
         var open = b.classList.contains("open");
         Array.prototype.forEach.call(box.querySelectorAll(".msg.open"), function (x) { x.classList.remove("open"); });
         if (!open) b.classList.add("open");
@@ -1039,6 +1052,12 @@ nav button[aria-pressed=true]{background:var(--active)}
   }
   function wireComposer(c) {
     var form = $(c.form);
+    $(c.count).onclick = function () {
+      var key = c.key();
+      if (!key) return;
+      openSheet(convTitle(key), "", function (box) { largeEditor(box, key); });
+      $("largeInput").focus();
+    };
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var key = c.key();
@@ -1110,9 +1129,102 @@ nav button[aria-pressed=true]{background:var(--active)}
 
   // ---------- sheets: a small modal of our own, since Safari before 15.4 has no <dialog>
   var sheetReturn = null;
+  function largeEditor(box, key, message) {
+    box.classList.add("reader", "out");
+    box.style.borderLeftColor = "var(--accent)";
+    box.onkeydown = null;
+    var input = box.appendChild(el("textarea", "largeText"));
+    input.id = "largeInput";
+    input.rows = 3;
+    input.setAttribute("aria-label", (message ? "Reply to " : "Message to ") + convTitle(key));
+    var nav = box.appendChild(el("div", "readerNav"));
+    nav.appendChild(el("span", "count")).id = "largeCount";
+    var editor = { text: input.id, count: "largeCount", key: function () { return key; } };
+    var prefix = message && !message.out && message.name && key.charAt(0)==="c" ? "@[" + message.name + "] " : "";
+    input.value = store.drafts[key] || "";
+    if (input.value.indexOf(prefix) !== 0) input.value = prefix + input.value;
+    function sync() {
+      updateCount(editor);
+      saveDraft(editor);
+      if (CH.key() === key) loadDraft(CH);
+      if (TL.key() === key) loadDraft(TL);
+    }
+    input.oninput = sync;
+    updateCount(editor);
+    sheetButton(nav, "Close", "", closeSheet);
+    var send = sheetButton(nav, "Send", "primary", function () {
+      var text = input.value.trim();
+      if (!text) return;
+      queueParts(key, splitMessage(text, limitFor(key)));
+      input.value = "";
+      sync();
+      closeSheet();
+    });
+    input.onkeydown = function (e) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); }
+    };
+  }
+
+  function bigBubble(message) {
+    var key = convKey(message);
+    var list = store.msgs.filter(function (m) { return convKey(m) === key; });
+    var index = list.indexOf(message);
+    if (index < 0) return;
+    openSheet(convTitle(key), "", function (box) {
+      box.classList.add("reader");
+      var meta = box.appendChild(el("p", "sub"));
+      var body = box.appendChild(el("div", "largeText"));
+      var nav = box.appendChild(el("div", "readerNav"));
+      var prev = sheetButton(nav, "←", "", function () { step(-1); });
+      var next = sheetButton(nav, "→", "", function () { step(1); });
+      prev.setAttribute("aria-label", "Previous message");
+      next.setAttribute("aria-label", "Next message");
+      sheetButton(nav, "Reply", "primary", function () {
+        nav.remove();
+        body.onpointerdown = body.onpointerup = null;
+        largeEditor(box, key, list[index]);
+        $("largeInput").focus();
+      });
+      sheetButton(nav, "Close", "", closeSheet);
+      function step(delta) {
+        if (!list[index + delta]) return;
+        index += delta;
+        var m = list[index], ts = msgTs(m);
+        meta.textContent = (m.out ? "You" : m.name || "Unknown") + " · " + fmtDay(ts) + " " + fmtTime(ts);
+        body.textContent = "";
+        textWithMentions(body, m.text);
+        box.style.borderLeftColor = m.out ? "var(--accent)" : senderColour(m.name || "");
+        box.classList.toggle("out", !!m.out);
+        prev.disabled = index === 0;
+        next.disabled = index === list.length - 1;
+        box.scrollTop = 0;
+      }
+      step(0);
+      box.onkeydown = function (e) {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          step(e.key === "ArrowLeft" ? -1 : 1);
+          if (!nav.contains(document.activeElement)) box.focus();
+        }
+      };
+      var start;
+      body.onpointerdown = function (e) {
+        start = e;
+        body.setPointerCapture(e.pointerId);
+      };
+      body.onpointerup = function (e) {
+        if (!start || start.pointerId !== e.pointerId) return;
+        var dx = e.clientX - start.clientX;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY-start.clientY)) step(dx < 0 ? 1 : -1);
+        start = null;
+      };
+    });
+  }
+
   function sheetOpen() { return !$("sheetBack").classList.contains("hidden"); }
   function openSheet(title, sub, build) {
     var box = $("sheet");
+    if (sheetOpen()) closeSheet();
     box.textContent = "";
     var h = el("h3", "", title);
     h.id = "sheetTitle";
@@ -1128,6 +1240,9 @@ nav button[aria-pressed=true]{background:var(--active)}
   function closeSheet() {
     if (!sheetOpen()) return;
     $("sheetBack").classList.add("hidden");
+    $("sheet").classList.remove("reader", "out");
+    $("sheet").style.borderLeftColor = "";
+    $("sheet").onkeydown = null;
     $("sheet").textContent = "";
     if (sheetReturn && sheetReturn.focus && document.body.contains(sheetReturn)) sheetReturn.focus();
     sheetReturn = null;
@@ -2095,6 +2210,7 @@ nav button[aria-pressed=true]{background:var(--active)}
         c.style.left = Math.round((ts - start) * pps) + "px";
         c.style.maxWidth = Math.round(Math.min(300, W * 0.72)) + "px";
         c.title = fmtTime(ts) + (m.name && !m.out ? " " + m.name : "") + ": " + m.text;
+        holdable(c, function () { bigBubble(m); });
         c.dataset.id = m.id;
         lane.appendChild(c);
         clips.push(c);
@@ -2200,6 +2316,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       // the click some browsers send at the end of a drag isn't a tap
       if (Date.now() - dragEnded < 350) return;
       var clip = e.target.closest(".clip");
+      if (clip && wasHeld(clip)) return;
       if (clip) { tl.open = tl.open === clip.dataset.id ? null : clip.dataset.id; renderTimeline(); return; }
       // a tap on an empty part of a row picks that conversation
       var lane = e.target.closest(".tl-lane");
@@ -2267,6 +2384,7 @@ nav button[aria-pressed=true]{background:var(--active)}
     var pv=$("preview"), paper=!!state.paper;
     pv.className = (paper ? "paper " : "") + (paper !== $("screenInvert").checked ? "light" : "");
     $("pvStatus").hidden=$("pvCount").hidden=off || !v.dashboard;
+    $("pvTime").style.fontSize = v.dashboard ? "" : "54px";
     $("pvTime").textContent=off ? "" : fmtTime(Date.now()/1000);
     $("pvMsg").textContent=paper && !off && v.dashboard && !v.privacy ? "Alex · Public\nSee you soon" : "";
     $("pvMsg").style.fontSize = v.font===2 ? "18px" : v.font===1 ? "12px" : "15px";

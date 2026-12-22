@@ -111,7 +111,7 @@ On small displays, unread messages appear oldest first. A short press advances t
 
 Under **Settings → Display**, preview the idle screen and set the timeout, text size, inversion, and when message previews are visible. The default timeout is one minute on a fresh install. Choose **Never** to disable automatic sleep.
 
-- **Show clock** displays the time, with optional battery, Wi-Fi and unread counts. The clock shows `--:--` until the radio has the time. OLED clocks move slightly to spread wear.
+- **Show clock** displays the time, with battery, Wi-Fi and unread counts. For large digits alone, choose **Clock layout → Full-screen clock** and **Save display**. This also enlarges the clock if you previously turned off the status information. The clock shows `--:--` until the radio has the time. OLED clocks move slightly to spread wear.
 - **Turn screen off** clears e-ink to white before powering down. **Dark when idle** applies this same behaviour during the hours you select and can span midnight. Select matching hours to disable the schedule.
 - On supported e-ink displays, the dashboard keeps a preview of the latest message when privacy is off. Set the clock refresh interval and the number of partial updates between full refreshes.
 
@@ -122,7 +122,7 @@ The browser, radio displays and e-reader use the time zone in **Settings → E-r
 While the open setup network is up, the device answers every name lookup on it with its own address, so a phone's "is there internet?" check reaches the radio, and the phone shows its sign-in window ("Sign in to network" on Android) with the landing page. Any web address typed on the setup network also leads there.
 
 - The landing page links to the sign-in for Wi-Fi setup, and gives the address to open for chatting, with a **Copy** button.
-- The sign-in window is a cut-down browser: an iPhone or iPad forgets your sign-in when it closes, and it may close when you switch apps. Setting up Wi-Fi works there; for chatting, open `http://192.168.4.1/` in Safari, Chrome or another browser. In Safari, **Share → Add to Home Screen** makes it one tap next time.
+- The sign-in window is a cut-down browser: an iPhone or iPad forgets your sign-in when it closes, and it may close when you switch apps. Setting up Wi-Fi works there; for chatting, open `http://192.168.4.1/` in Safari, Chrome or another browser. In Safari, **Share → Add to Home Screen** creates a shortcut with the Serenity S icon. Re-add an older shortcut if it still shows a page preview.
 - **Done** tells the device that this phone is finished: from then on, its check is told the network works, so it stays on the setup network without asking again. The device remembers that by the phone's address until the setup network closes.
 - The network kept on with a password (below) doesn't do this, so phones aren't asked every time they join it.
 
@@ -148,6 +148,7 @@ The device can keep its **Serenity-XXXX** network up all the time, alongside you
 - Press and hold a chat, channel or contact in the list (or right-click it), or use **⋯** in a chat's header, for its menu:
     - **Delete message history** removes the conversation's messages from the device and from every browser showing the page, after asking.
     - **Remove contact** (or channel, room server, repeater or sensor) removes it from the radio. Its messages stay until you delete them.
+- **Big bubbles** are available in Chats and Timeline. Hold or right-click a message to enlarge it. In Chats you can also tap the message and choose **Enlarge**. Swipe sideways or use the arrow keys to read other messages in the same conversation. Choose **Reply** to write in large type, or tap the counter beside **Send** to enlarge a new message. Closing the editor keeps your draft.
 - **Timeline** shows every channel and conversation as a row, with each message placed at the time it was sent, as in Farscape's timeline. Drag sideways (or scroll sideways on a trackpad) to move through time, and set how much time is shown with **Span**, from 1 minute to 24 hours; pinch on a trackpad or Ctrl+scroll zooms too. **Latest** keeps the newest messages in view. Tap a message to see all of it with its time, and tap a row's name (or an empty part of the row) to choose where the box at the bottom sends. Farscape's playback, track colours, hiding, reordering, groups and row heights are left out.
 - **Contacts** lists everything the radio knows, including repeaters and sensors. **Message** opens a direct conversation with a companion or room server, and **⋯** (or holding the row) opens the same menu as in Chats. Room servers need a sign-in from a MeshCore app before they send posts.
 - **Settings** has the device name, adverts, Wi-Fi (and keeping the device's own network on), the shared time zone, contacts, the web password, firmware updates (use `firmware.bin`, not the merged file) and restart.

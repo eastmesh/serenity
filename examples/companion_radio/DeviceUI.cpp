@@ -709,9 +709,11 @@ struct UITask::State {
     formatTime(t, t, tz, true, text, sizeof(text));
     display->startFrame(kBg);
     display->setColor(kText);
-    display->setTextSize(8);
-    display->drawTextCentered(W / 2, H / 2 - 32, text);
-    if (mesh->getNodePrefs()->ui_dashboard) {
+    if (!mesh->getNodePrefs()->ui_dashboard) {
+      screen::fullClock(*display, text, 0, 0);
+    } else {
+      display->setTextSize(8);
+      display->drawTextCentered(W / 2, H / 2 - 32, text);
       display->setTextSize(2);
       char info[40];
       int pct = screen::battery(battery_mv);
