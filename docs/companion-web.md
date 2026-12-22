@@ -170,7 +170,9 @@ Search Chats by message text or conversation name. A conversation's menu lets yo
 
 Open **Details** on a message for its timestamps and available signal and hop information. Direct messages show delivery status. You can retry a failed or unconfirmed send. Channel messages have no delivery receipt.
 
-Use a chat's menu to schedule up to three messages on the radio. A saved companion can also have a one-time automatic reply to their next direct message. Pending entries clear on restart. Review or cancel them in Settings. The radio skips a scheduled send if it misses the send window by more than five minutes or the channel key changes.
+In a saved companion’s chat, open **⋯ → Auto-reply**. Choose **Reply once** for the next direct message or **Always on (AFK)** for every direct message from that person. For an AFK message to all saved companions, use **Settings → Auto-reply → Set AFK message**. Only one rule can be active on the radio at a time.
+
+The radio replies even when the browser is closed. Always-on replies survive a restart. One-time replies clear on restart. Review the active message and audience in **Settings → Auto-reply**, where you can turn it off. The radio reserves seven bytes for the `[Auto] ` prefix and ignores incoming messages with that prefix to prevent loops. Channels, room servers and repeaters never trigger replies.
 
 ### Health, backup and recovery
 

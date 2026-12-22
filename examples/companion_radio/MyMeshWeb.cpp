@@ -255,26 +255,36 @@ const char* MyMesh::webSend(const char* to, const char* body, size_t body_len, i
   return nullptr;
 }
 
-void MyMesh::runPlannedSends() {
-  uint32_t now = getRTCClock()->getCurrentTime();
-  for (int i = 0; i <= 3; ++i) {
-    PendingSend& job = i == 3 ? away : planned[i];
-    if (!job.due || (i != 3 && now < job.due)) continue;
-    const char* why = nullptr;
-    if (i != 3 && now - job.due > 300) why = "Missed send window";
-    if (job.to[0] == 'c') {
-      ChannelDetails channel;
-      if (!getChannel(atoi(job.to+1), channel) ||
-          memcmp(channel.channel.secret, job.channel_key, sizeof(job.channel_key))) why = "Channel changed";
-    }
-    int status;
-    if (!why) why = webSend(job.to, job.text, strlen(job.text), &status);
-    StrHelper::strncpy(last_send, why ? why : "Submitted to radio", sizeof(last_send));
-    job = PendingSend{};
-    farscape.noteConfigChange();
-    next_send_check = millis() + 5000;
-    break;
-  }
+// Only a persistent AFK rule is stored. No outgoing transmission is replayed on boot.
+static constexpr char kAwayFile[] = "/serenity_afk_v1";
+
+void MyMesh::loadAwayReply() {
+  FILESYSTEM* fs = _store->getPrimaryFS();
+  if (!fs || !fs->exists(kAwayFile)) return;
+  File f = fs->open(kAwayFile, "r");
+  AwayReply saved;
+  if (!f || f.size() != sizeof(saved) ||
+      f.read(reinterpret_cast<uint8_t*>(&saved), sizeof(saved)) != sizeof(saved) ||
+      saved.to[65] || saved.text[MAX_TEXT_LEN] || strncmp(saved.text, "[Auto] ", 7) ||
+      !saved.text[7] || !isValidUtf8(saved.text, strlen(saved.text))) return;
+  uint8_t key[PUB_KEY_SIZE];
+  if (strcmp(saved.to, "all") && (saved.to[0] != 'd' || strlen(saved.to) != 65 ||
+      !mesh::Utils::fromHex(key, PUB_KEY_SIZE, saved.to + 1))) return;
+  away = saved;
+  alwaysAway = true;
+}
+
+void MyMesh::sendAwayReply() {
+  uint8_t key[PUB_KEY_SIZE];
+  mesh::Utils::fromHex(key, PUB_KEY_SIZE, replyTo + 1);
+  ContactInfo* c = lookupContactByPubKey(key, PUB_KEY_SIZE);
+  int status;
+  const char* why = c && c->type == ADV_TYPE_CHAT
+      ? webSend(replyTo, away.text, strlen(away.text), &status) : "Companion no longer saved";
+  replyTo[0] = 0;
+  StrHelper::strncpy(lastReply, why ? why : "Reply submitted to radio", sizeof(lastReply));
+  if (!alwaysAway) away = AwayReply{};
+  farscape.noteConfigChange();
 }
 
 void MyMesh::runCli(const char* command, char* reply, size_t reply_size) {
@@ -393,17 +403,13 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
     j.raw(","); j.key("build"); j.str(SERENITY_BUILD);
     j.raw(","); j.key("rollback"); j.boolean(recovery::previous() != nullptr);
-    j.raw(","); j.key("jobs"); j.raw("[");
-    bool first_job = true;
-    for (int i = 0; i <= 3; ++i) {
-      auto& job = i == 3 ? away : planned[i];
-      if (!job.to[0]) continue;
-      if (!first_job) j.chr(',');
-      first_job = false;
-      j.chr('['); j.i32(i); j.chr(','); j.str(job.to); j.chr(','); j.u32(job.due); j.chr(']');
-    }
-    j.chr(']');
-    j.raw(","); j.key("lastSend"); j.str(last_send);
+    j.raw(","); j.key("away");
+    if (away.to[0]) {
+      j.raw("{"); j.key("to"); j.str(away.to);
+      j.raw(","); j.key("always"); j.boolean(alwaysAway);
+      j.raw(","); j.key("text"); j.str(away.text + 7); j.chr('}');
+    } else j.raw("null");
+    j.raw(","); j.key("lastReply"); j.str(lastReply);
     j.raw(","); j.key("uptime"); j.u32(esp_timer_get_time()/1000000);
     j.raw(","); j.key("heap"); j.u32(ESP.getFreeHeap());
     j.raw(","); j.key("storage"); j.u32(SPIFFS.totalBytes()-SPIFFS.usedBytes());
@@ -691,47 +697,41 @@ bool MyMesh::handleWebApi(bool is_post, const char* op, const char* query, const
     return true;
   }
 #endif
-  if (strcmp(op, "cancel") == 0) {
-    int i;
-    if (!radioInt(query,"slot",0,3,i)) error(j,status,400,"Invalid slot");
-    else {
-      (i == 3 ? away : planned[i]) = PendingSend{};
-      farscape.noteConfigChange();
-      j.raw("{\"ok\":true}");
-    }
-    return true;
-  }
-  if (!strcmp(op, "schedule") || !strcmp(op, "away")) {
-    bool automatic = !strcmp(op,"away");
-    char to[66];
-    int delay_s = 0;
-    uint32_t now = getRTCClock()->getCurrentTime();
-    if (!queryValue(query,"to",to,sizeof(to)) || !body_len || !isValidUtf8(body,body_len) ||
-        body_len + (automatic ? 7 : 0) > MAX_TEXT_LEN ||
-        (!automatic && (now < kMinSaneEpoch || !radioInt(query,"delay",1,604800,delay_s)))) {
-      error(j,status,400,"Check time, destination and message length");
-      return true;
-    }
-    PendingSend* job = automatic ? &away : nullptr;
-    if (!automatic) for (auto& item : planned) if (!item.to[0]) { job = &item; break; }
-    if (!job || job->to[0]) { error(j,status,400,"Cancel an existing entry first"); return true; }
-    if (to[0]=='c' && !automatic) {
-      ChannelDetails ch;
-      if (!to[1] || strspn(to+1,"0123456789")!=strlen(to+1) || strlen(to)>4 ||
-          !getChannel(atoi(to+1),ch) || !ch.name[0] || body_len+strlen(_prefs.node_name)+2 > MAX_TEXT_LEN) {
-        error(j,status,400,"Check channel and message length"); return true;
+  if (!strcmp(op, "away")) {
+    char mode[10] = {};
+    queryValue(query, "mode", mode, sizeof(mode));
+    const bool off = !strcmp(mode, "off");
+    const bool always = !strcmp(mode, "always");
+    FILESYSTEM* fs = _store->getPrimaryFS();
+    AwayReply next;
+    if (off) {
+      if (alwaysAway && (!fs || (fs->exists(kAwayFile) && !fs->remove(kAwayFile)))) {
+        error(j,status,500,"Could not remove AFK reply"); return true;
       }
-      memcpy(job->channel_key,ch.channel.secret,sizeof(job->channel_key));
     } else {
-      uint8_t key[PUB_KEY_SIZE];
-      ContactInfo* contact = nullptr;
-      if (to[0]=='d' && strlen(to)==65 && mesh::Utils::fromHex(key,PUB_KEY_SIZE,to+1))
-        contact = lookupContactByPubKey(key,PUB_KEY_SIZE);
-      if (!contact || contact->type != 1) { error(j,status,400,"Choose a saved companion"); return true; }
+      if (away.to[0]) { error(j,status,409,"Turn off the current auto-reply in Settings first"); return true; }
+      if ((!always && strcmp(mode, "once")) || !queryValue(query,"to",next.to,sizeof(next.to)) ||
+          !body_len || body_len + 7 > MAX_TEXT_LEN || !isValidUtf8(body,body_len)) {
+        error(j,status,400,"Check reply mode and message length"); return true;
+      }
+      if (!always || strcmp(next.to, "all")) {
+        uint8_t key[PUB_KEY_SIZE];
+        ContactInfo* c = nullptr;
+        if (next.to[0]=='d' && strlen(next.to)==65 && mesh::Utils::fromHex(key,PUB_KEY_SIZE,next.to+1))
+          c = lookupContactByPubKey(key,PUB_KEY_SIZE);
+        if (!c || c->type != ADV_TYPE_CHAT) { error(j,status,400,"Choose a saved companion"); return true; }
+      }
+      snprintf(next.text,sizeof(next.text),"[Auto] %.*s",(int)body_len,body);
+      if (always) {
+        File f = fs ? fs->open(kAwayFile, "w") : File();
+        if (!f || f.write(reinterpret_cast<const uint8_t*>(&next), sizeof(next)) != sizeof(next)) {
+          error(j,status,500,"Could not save AFK reply"); return true;
+        }
+      }
     }
-    strcpy(job->to,to);
-    snprintf(job->text,sizeof(job->text),"%s%.*s",automatic ? "[Auto] " : "",(int)body_len,body);
-    job->due = automatic ? 0 : now + delay_s;
+    away = next;
+    alwaysAway = always;
+    lastReply[0] = replyTo[0] = 0;
     farscape.noteConfigChange();
     j.raw("{\"ok\":true}");
     return true;

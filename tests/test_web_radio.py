@@ -65,32 +65,49 @@ class WebRadioTests(unittest.TestCase):
                 self.api("display", {**values, k: v})
         self.assertEqual(self.api("state")["display"], list(values.values()))
 
-    def test_scheduled_send_limits(self):
-        args = dict(to="c0", delay=600)
-        for i in range(3):
-            self.api("schedule", args, b"test")
+    def test_auto_reply_validation(self):
         with self.assertRaises(HTTPError):
-            self.api("schedule", args, b"overflow")
-        for i in range(3):
-            self.api("cancel", dict(slot=i))
-        self.assertFalse(self.api("state")["jobs"])
-        for op, delay in (("schedule", 0), ("schedule", 604801), ("away", 30)):
+            self.api("schedule", dict(to="c0", delay=60), b"obsolete")
+        self.assertNotIn("jobs", self.api("state"))
+        for mode, to, body in [("once", "all", b"test"), ("always", "c0", b"test"),
+                               ("always", "all", b""), ("always", "all", "é".encode() * 77)]:
             with self.assertRaises(HTTPError):
-                self.api(op, dict(to="c0", delay=delay), b"test")
+                self.api("away", dict(to=to, mode=mode), body)
 
-    def test_one_time_reply_ignores_automatic_messages(self):
-        contact = next(c for c in self.mock.CONTACTS if c["type"] == 1)
-        key = contact["key"]
-        self.api("away", dict(to="d" + key), b"Out for now")
-        with self.mock.lock:
-            self.mock.add(peer=key, text="[Auto] Another auto reply")
-        self.assertEqual(self.api("state")["jobs"][0][0], 3)
-        with self.mock.lock:
-            self.mock.add(peer=key, text="Hello")
-            self.mock.add(peer=key, text="Are you there?")
-            replies = [m for m in self.mock.dev["history"] if m["out"]]
-        self.assertEqual([m["text"] for m in replies], ["[Auto] Out for now"])
-        self.assertFalse(self.api("state")["jobs"])
+    def test_only_always_on_survives_restart(self):
+        key = next(c["key"] for c in self.mock.CONTACTS if c["type"] == 1)
+        for mode in ("once", "always"):
+            self.api("away", dict(mode=mode, to="d" + key), b"Out")
+            try:
+                req = Request(self.base + "/api/command", b"reboot", {"X-Auth-Token": self.token})
+                with urlopen(req, timeout=5) as response:
+                    self.assertEqual(response.read(), b"OK")
+                self.assertEqual(bool(self.api("state")["away"]), mode == "always")
+            finally:
+                self.api("away", dict(mode="off"))
+
+    def test_auto_reply_modes(self):
+        a, b = [c["key"] for c in self.mock.CONTACTS if c["type"] == 1][:2]
+        room = next(c["key"] for c in self.mock.CONTACTS if c["type"] == 3)
+        for mode, to, expected in [("once", "d" + a, [a]), ("always", "d" + a, [a, a]),
+                                   ("always", "all", [b, a, a])]:
+            self.api("away", dict(to=to, mode=mode), b"Out for now")
+            try:
+                with self.assertRaises(HTTPError):
+                    self.api("away", dict(to=to, mode=mode), b"Other")
+                with self.mock.lock:
+                    start = self.mock.dev["seq"]
+                    self.mock.add(peer=a, text="[Auto] Another auto reply")
+                    self.mock.add(ch=0, text="channel")
+                    for key in [room, b, a, a]:
+                        self.mock.add(peer=key, text="Hello")
+                    replies = [m for m in self.mock.dev["history"] if m["out"] and m["seq"] > start]
+                self.assertEqual([(m["peer"], m["text"]) for m in replies],
+                                 [(key, "[Auto] Out for now") for key in expected])
+                self.assertEqual(bool(self.api("state")["away"]), mode == "always")
+            finally:
+                self.api("away", dict(mode="off"))
+            self.assertIsNone(self.api("state")["away"])
 
     profile = dict(freq=916575, bw=62500, sf=7, cr=7, tx=10, hash=2, repeat=0)
 

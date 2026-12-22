@@ -459,10 +459,10 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
 #if defined(FARSCAPE_WEB)
   if (txt_type == TXT_TYPE_PLAIN) {
     farscape.recordIncomingDirect(from.id.pub_key, from.name, sender_timestamp, text);
-    if (away.to[0] && !away.due && strncmp(text, "[Auto] ", 7) != 0) {
-      uint8_t key[PUB_KEY_SIZE];
-      if (mesh::Utils::fromHex(key, PUB_KEY_SIZE, away.to + 1) && !memcmp(key, from.id.pub_key, PUB_KEY_SIZE))
-        away.due = 1;  // one reply, sent outside the receive callback
+    if (away.to[0] && !replyTo[0] && from.type == ADV_TYPE_CHAT && strncmp(text, "[Auto] ", 7) != 0) {
+      char sender[66] = "d";
+      mesh::Utils::toHex(sender + 1, from.id.pub_key, PUB_KEY_SIZE);
+      if (!strcmp(away.to, "all") || !strcasecmp(away.to, sender)) strcpy(replyTo, sender);
     }
     farscape.reception(_radio->getLastRSSI(), _radio->getLastSNR(), pkt->isRouteFlood() ? pkt->getPathHashCount() : 255);
   } else if (txt_type == TXT_TYPE_SIGNED_PLAIN && extra_len >= 4) {
@@ -1068,6 +1068,7 @@ void MyMesh::begin() {
 
 #if defined(FARSCAPE_WEB)
   board.setInhibitSleep(true);  // Wi-Fi stays up for the web interface
+  loadAwayReply();
   farscape.begin(_store->getPrimaryFS(), this, _prefs.wifi_ssid, _prefs.wifi_pwd, self_id.pub_key);
 #endif
 #if defined(FARSCAPE_WEB) && defined(FARSCAPE_MQTT_BRIDGE)
@@ -2741,10 +2742,7 @@ void MyMesh::loop() {
 #if defined(FARSCAPE_WEB)
   farscape.loop();
   if (rollback_at && (int32_t)(millis() - rollback_at) >= 0) board.reboot();
-  if ((int32_t)(millis() - next_send_check) >= 0) {
-    next_send_check = millis() + 1000;
-    runPlannedSends();
-  }
+  if (replyTo[0]) sendAwayReply();
 #endif
 #if defined(FARSCAPE_WEB) && defined(FARSCAPE_MQTT_BRIDGE)
   bridge.loop(farscape.isStationUp());

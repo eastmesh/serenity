@@ -325,9 +325,11 @@ nav button[aria-pressed=true]{background:var(--active)}
         <p class="note">Alerts play in this browser after interaction. Battery levels are estimated.</p>
       </section>
       <section>
-        <h3>Scheduled sends and replies</h3>
-        <p class="note">Use a chat’s options to schedule a message or set a one-time reply. Pending entries clear on restart.</p>
-        <div id="jobs"></div><div id="jobOut" class="out-line"></div>
+        <h3>Auto-reply</h3>
+        <p class="note">Set an AFK message for all saved companions here, or choose Auto-reply in a companion’s chat for just that person.</p>
+        <div id="awayStatus"></div>
+        <button id="awayAction">Set AFK message</button>
+        <div id="awayOut" class="out-line" role="status"></div>
       </section>
       <section>
         <h3>Backup and restore</h3>
@@ -1729,7 +1731,7 @@ nav button[aria-pressed=true]{background:var(--active)}
       $("screenOff").value = String(state.screenOff);
       $("screenInvert").checked = !!state.screenInvert;
     }
-    fillDisplay(); health();
+    fillDisplay(); health(); renderAway();
     if (document.activeElement !== $("setName")) $("setName").value = state.name;
     var r = state.radio;
     renderRadio(r);
@@ -2517,37 +2519,54 @@ nav button[aria-pressed=true]{background:var(--active)}
      });
     traffic();
     $("rollback").hidden=!state.rollback;
-    $("jobs").textContent="";
-    (state.jobs||[]).forEach(function(job){
-      var row=el("div","row"), key=job[1][0]+":"+job[1].slice(1);
-      row.appendChild(el("span","",convTitle(key)+" · "+(job[0]===3?"Next direct message":fmtDay(job[2])+" "+fmtTime(job[2]))));
-      sheetButton(row,"Cancel","",function(){show("jobOut",apiJson("cancel",{slot:job[0]},"").then(loadState).then(function(){return "Cancelled.";})).catch(function(){});});
-      $("jobs").appendChild(row);
-    });
-    if(state.lastSend)$("jobs").appendChild(el("p","note",state.lastSend));
   }
+  function renderAway(){
+    var a=state.away, box=$("awayStatus");
+    box.textContent="";
+    $("awayAction").textContent=a?"Turn off auto-reply":"Set AFK message";
+    if(a){
+      var who=a.to==="all"?"All saved companions":convTitle("d:"+a.to.slice(1));
+      box.appendChild(el("strong","",who+" · "+(a.always?"Always on":"Reply once")));
+      box.appendChild(el("p","",a.text));
+    }
+    if(state.lastReply)box.appendChild(el("p","note",state.lastReply));
+  }
+  $("awayAction").onclick=function(){
+    $("awayOut").textContent="";
+    if(!state.away){autoReply(null);return;}
+    show("awayOut",apiJson("away",{mode:"off"},"").then(loadState).then(function(){return "Auto-reply off.";})).catch(function(){});
+  };
   $("rollback").onclick=function(){
     if(fwBusy || !confirm("Restart with the previous firmware? Back up settings first. Older versions may not understand newer settings."))return;
     fwBusy=true;fwButtons();
     apiJson("rollback",{},state.build).then(reconnectFirmware).catch(function(e){fwError(e.message);});
   };
-  function plan(key,automatic) {
-    openSheet(automatic?"Reply once":"Schedule message",convTitle(key)+" · pending entries clear on restart",function(box){
-      var mins=el("input"), text=el("textarea"), out=el("div","out-line");
-      if(!automatic){
-        mins.type="number";mins.min=1;mins.max=10080;mins.value=15;
-        var label=el("label","","Send after this many minutes ");label.appendChild(mins);box.appendChild(label);
-      } else box.appendChild(el("p","note","Replies to the next direct message from this contact with an [Auto] prefix."));
-      text.rows=3;text.placeholder="Message";text.style.width="100%";box.appendChild(text);
+  function autoReply(key) {
+    openSheet(key?"Auto-reply":"Set AFK message",key?convTitle(key):"All saved companions · Always on",function(box){
+      var mode=el("select"), text=el("textarea"), out=el("div","out-line");
+      if(key){
+        mode.setAttribute("aria-label","Reply mode");
+        mode.add(new Option("Reply once","once"));
+        mode.add(new Option("Always on (AFK)","always"));
+        box.appendChild(mode);
+      }
+      box.appendChild(el("p","note","Only direct messages trigger replies. Always on survives restarts until you turn it off in Settings. Messages starting with [Auto] are ignored."));
+      text.rows=3;text.placeholder="Away message";text.style.width="100%";
+      text.setAttribute("aria-label","Away message");
+      box.appendChild(text);
+      var limit=state.limits.direct-7;
+      var count=box.appendChild(el("p","note"));
+      text.oninput=function(){count.textContent=bytes(text.value.trim())+" / "+limit+" bytes · [Auto] added automatically";};
+      text.oninput();
       box.appendChild(out);
-      sheetButton(box,automatic?"Enable one reply":"Schedule","primary",function(){
-        var delay=Number(mins.value)*60, msg=text.value.trim(), button=this;
-        if(!msg || bytes(msg)+(automatic?7:0)>limitFor(key) || (!automatic&&(!Number.isInteger(delay)||delay<60||delay>604800))){
-          out.textContent="Use one message and a delay between one minute and seven days.";return;
-        }
+      sheetButton(box,"Enable auto-reply","primary",function(){
+        var msg=text.value.trim(), button=this;
+        if(!msg || bytes(msg)>limit){out.textContent="Enter a message of up to "+limit+" bytes.";return;}
         button.disabled=true;
-        apiJson(automatic?"away":"schedule",{to:key.replace(":",""),delay:delay},msg).then(function(){
-          out.textContent="Saved on the radio. Manage in Settings."; loadState();
+        apiJson("away",{to:key?key.replace(":",""):"all",mode:key?mode.value:"always"},msg).then(function(){
+          if(box.contains(button))closeSheet();
+          $("awayOut").textContent="";
+          return loadState();
         }).catch(function(e){out.textContent=e.message;button.disabled=false;});
       });
       sheetButton(box,"Close","",closeSheet);
@@ -2570,8 +2589,7 @@ nav button[aria-pressed=true]{background:var(--active)}
         prefs.groups[ct.key]=name.trim().slice(0,32);closeSheet();saveLocal();
       });
     }
-    if(key[0]==="c" || (ct&&ct.type===1))sheetButton(st,"Schedule message","",function(){plan(key,false);});
-    if(ct&&ct.type===1)sheetButton(st,"One-time auto-reply","",function(){plan(key,true);});
+    if(ct&&ct.type===1)sheetButton(st,"Auto-reply","",function(){autoReply(key);});
   }
   $("exportPrefs").onclick=async function(){
     await loadContacts();

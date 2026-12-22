@@ -215,17 +215,16 @@ public:
 #if defined(FARSCAPE_WEB)
   // Farscape web interface (FarscapeWeb.cpp, MyMeshWeb.cpp). Main loop only.
   FarscapeWeb farscape;
-  // RAM only. Never replay scheduled radio transmissions after a reboot.
-  struct PendingSend {
-    uint32_t due = 0;
-    uint8_t channel_key[16] = {};
-    char to[66] = {};
+  struct AwayReply {
+    char to[66] = {};  // "all" or d followed by a saved companion's public key
     char text[MAX_TEXT_LEN + 1] = {};
-  };
-  PendingSend planned[3], away;
-  unsigned long next_send_check = 0, rollback_at = 0;
-  char last_send[48] = {};
-  void runPlannedSends();
+  } away;
+  bool alwaysAway = false;
+  char replyTo[66] = {};  // pending recipient, never persisted
+  char lastReply[48] = {};
+  unsigned long rollback_at = 0;
+  void loadAwayReply();
+  void sendAwayReply();
   void runCli(const char* command, char* reply, size_t reply_size);
   bool handleWebApi(bool is_post, const char* op, const char* query, const char* body, size_t body_len,
                     char* reply, size_t reply_size, int* status);

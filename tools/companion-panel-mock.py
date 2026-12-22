@@ -79,18 +79,9 @@ CHATTER = ["anyone on?", "heard you 5/5", "@[Serenity Test] are you there?", "te
            "rain on the way", "morning all", "great signal today, three hops to the coast"]
 
 
-jobs = {}
+dev["away"] = None
+dev["lastReply"] = ""
 display = [60, 0, 0, 0, 0, 1, 1, 0]
-
-
-def dispatch(slot):
-    to, due, msg = jobs.pop(slot)
-    if to.startswith("c"):
-        if any(c["i"] == int(to[1:]) for c in dev["channels"]):
-            add(ch=int(to[1:]), name=dev["name"], text=msg, out=True)
-    elif any(c["key"] == to[1:] for c in CONTACTS):
-        add(peer=to[1:], name=dev["name"], text=msg, out=True, st="pending")
-    dev["cfg"] += 1
 
 
 def add(**m):
@@ -102,9 +93,15 @@ def add(**m):
     if not m["out"]:
         m.update(rssi=-91, snr=6.25, hops=2, received=m["ts"])
     dev["history"].append(m)
-    if (3 in jobs and not m["out"] and m.get("peer") == jobs[3][0][1:]
-            and not m["text"].startswith("[Auto] ")):
-        dispatch(3)
+    away = dev["away"]
+    if (away and not m["out"] and not m["text"].startswith("[Auto] ")
+            and any(c["key"] == m.get("peer") and c["type"] == 1 for c in CONTACTS)
+            and away["to"] in ("all", "d" + m["peer"])):
+        add(peer=m["peer"], name=dev["name"], text="[Auto] " + away["text"], out=True, st="pending")
+        if not away["always"]:
+            dev["away"] = None
+        dev["lastReply"] = "Reply submitted to radio"
+        dev["cfg"] += 1
     del dev["history"][:-HISTORY]
     return m
 
@@ -739,6 +736,9 @@ class Handler(BaseHTTPRequestHandler):
                 dev["password"] = pwd
                 return "OK - sign in again with the new password"
             if cmd == "reboot":
+                if dev["away"] and not dev["away"]["always"]:
+                    dev["away"] = None
+                dev["lastReply"] = ""
                 dev["boot"] = random.randint(1, 2**31)
                 dev["history"].clear()
                 dev["rev"] = dev["seq"] = 0
@@ -751,9 +751,6 @@ class Handler(BaseHTTPRequestHandler):
         op = q.get("op", [""])[0]
         arg = lambda k, d=None: q.get(k, [d])[0]
         with lock:
-            for slot, (_, due, _) in list(jobs.items()):
-                if slot != 3 and due <= time.time():
-                    dispatch(slot)
             if post and op == "display":
                 try:
                     values = [int(arg(k, "")) for k in "timeout font privacy start end dashboard step partial".split()]
@@ -768,28 +765,21 @@ class Handler(BaseHTTPRequestHandler):
                 if body != BUILD.encode():
                     return self.send(400, {"error": "Wrong build"})
                 return self.send(200, {"ok": True})
-            if post and op in ("schedule", "away", "cancel"):
-                try:
-                    if op == "cancel":
-                        slot = int(arg("slot", ""))
-                        if slot not in range(4):
-                            raise ValueError
-                        jobs.pop(slot, None)
-                    else:
-                        to = arg("to", "")
-                        auto = op == "away"
-                        slot = 3 if auto else next(i for i in range(3) if i not in jobs)
-                        delay = 0 if auto else int(arg("delay", ""))
-                        channel = not auto and any(to == "c"+str(c["i"]) for c in dev["channels"])
-                        if not channel and not any(to == "d"+c["key"] and c["type"] == 1 for c in CONTACTS):
-                            raise ValueError
-                        msg = ("[Auto] " if auto else "") + body.decode()
-                        limit = MAX_TEXT_LEN - (len(dev["name"].encode())+2 if channel else 0)
-                        if slot in jobs or not body or len(msg.encode()) > limit or not (auto or 1 <= delay <= 604800):
-                            raise ValueError
-                        jobs[slot] = (to, int(time.time()) + delay, msg)
-                except (ValueError, StopIteration):
-                    return self.send(400, {"error": "Invalid message or slot"})
+            if post and op == "away":
+                mode, to = arg("mode"), arg("to", "")
+                if mode == "off":
+                    dev["away"] = None
+                elif dev["away"]:
+                    return self.send(409, {"error": "Turn off the current auto-reply in Settings first"})
+                elif (mode not in ("once", "always") or not body or len(body) + 7 > MAX_TEXT_LEN
+                      or b"\0" in body or body.decode("utf-8", "ignore").encode() != body):
+                    return self.send(400, {"error": "Check reply mode and message length"})
+                elif not (mode == "always" and to == "all") and not any(
+                        to == "d" + c["key"] and c["type"] == 1 for c in CONTACTS):
+                    return self.send(400, {"error": "Choose a saved companion"})
+                else:
+                    dev["away"] = {"to": to, "always": mode == "always", "text": body.decode()}
+                dev["lastReply"] = ""
                 dev["cfg"] += 1
                 return self.send(200, {"ok": True})
             if not post and op == "presets":
@@ -826,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
                     "build": BUILD, "otaSize": OTA_SIZE,
                     "display": display, "paper": True, "battery": 78, "mv": 3936, "uptime": 4530,
                     "signal": -63, "heap": 97000, "noise": -105, "storage": 780000, "rollback": True,
-                    "jobs": [[i, v[0], v[1]] for i, v in jobs.items()],
+                    "away": dev["away"], "lastReply": dev["lastReply"],
                     "screenInvert": dev.get("screenInvert", 0), "screenOff": dev.get("screenOff", 0),
                     "serenityVersion": SERENITY, "radio": dev["radio"],
                     "wifi": {"ssid": dev["ssid"], "connected": connected, "ip": "192.168.1.50" if connected else "",
